@@ -1,0 +1,16 @@
+{
+  "deployed": true,
+  "version": 68,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "url": "https://script.google.com/macros/s/AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6/exec",
+  "access": "MYSELF",
+  "executeAs": "USER_DEPLOYING",
+  "readback": "PASS remote source and deployed version",
+  "changedFiles": [
+    "Java",
+    "Statistics"
+  ],
+  "attendanceDataWrites": false,
+  "verifiedAt": "2026-12-03T02:08:00.266Z"
+}

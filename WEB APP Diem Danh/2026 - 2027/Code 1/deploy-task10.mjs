@@ -1,0 +1,15 @@
+import fs from 'node:fs/promises';import path from 'node:path';import vm from 'node:vm';import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';
+const code=await fs.readFile('Code.gs','utf8');
+const ctx={};vm.createContext(ctx);vm.runInContext(code,ctx);
+const iter=a=>{let i=0;return {hasNext:()=>i<a.length,next:()=>a[i++]};};
+let trashed=0;const created=[];let released=0;
+const dest={getFolders:()=>iter([{setTrashed:v=>{assert.equal(v,true);trashed++;}}]),createFolder:name=>({setDescription:d=>created.push({name,...JSON.parse(d)})})};
+const root={getFoldersByName:name=>{assert.equal(name,'07-HinhAnh');return iter([dest]);},getFilesByName:()=>iter([{getId:()=> '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c'}])};
+const ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+let values=[['ID_KHOA','ID_LOP','ID_NGHE','ID_NAM'],['K1','L1','N1','2026'],['K2','L2','N2','2027']];
+ctx.SpreadsheetApp={getUi:()=>ui,openById:()=>({getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>values})})})};ctx.DriveApp={getFolderById:id=>{assert.equal(id,'1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');return root;}};ctx.LockService={getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>released++})};ctx.resetOperationRead_=()=>null;
+assert.match(ctx.resetPhotos_(),/2 thư mục lớp/);assert.equal(trashed,1);assert.deepEqual(created.map(x=>x.name),['L1','L2']);assert.equal(created[0].ID_KHOA,'K1');assert.equal(created[1].ID_NAM,'2027');
+values=[values[0]];assert.throws(()=>ctx.resetPhotos_(),/INFO/);assert.equal(trashed,1);assert.equal(released,2);
+ui.alert=()=>0;assert.match(ctx.resetPhotos_(),/hủy/);assert.equal(trashed,1);
+console.log('PASS RESET07: folder deletion, class folder creation, four INFO fields, invalid INFO and cancellation');
+const basePath='C:/Users/OneBee/AppData/Roaming/npm/node_modules/@google/clasp/build/src/';const {initAuth}=await import(pathToFileURL(basePath+'auth/auth.js'));const {initClaspInstance}=await import(pathToFileURL(basePath+'core/clasp.js'));const auth=await initAuth({userKey:'default'});const clasp=await initClaspInstance({credentials:auth.credentials,configFile:path.resolve('.clasp.json')});const remote=await clasp.files.fetchRemote();await fs.writeFile('Task10RemoteBackup.json',JSON.stringify(remote,null,2));for(const f of remote){const p=path.resolve(f.localPath);if(!p.startsWith(path.resolve('RemoteSnapshot')+path.sep))throw Error('Unsafe path');await fs.writeFile(p,f.source??'','utf8');}await fs.writeFile('RemoteSnapshot/Code.js',code);await clasp.files.push();const checked=await clasp.files.fetchRemote();for(const [name,source] of [['Code',code]])if(checked.find(f=>f.remotePath===name)?.source!==source)throw Error('Mismatch '+name);console.log('PASS deployed and remote readback verified; RESET not executed');

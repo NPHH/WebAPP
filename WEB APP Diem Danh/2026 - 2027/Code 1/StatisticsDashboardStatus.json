@@ -1,0 +1,62 @@
+{
+  "implemented": true,
+  "deployed": true,
+  "task": "Statistics subject picker sentence case",
+  "version": 61,
+  "previousVersion": 60,
+  "changedFiles": [
+    "Java"
+  ],
+  "deployedAt": "2026-12-02T07:36:07.091Z",
+  "allSourceReadback": true,
+  "headManifestRestored": true,
+  "access": "ANYONE_ANONYMOUS",
+  "executeAs": "USER_DEPLOYING",
+  "dataWrites": false,
+  "remoteCodeWrites": true,
+  "deploymentBaselineVersion": 60,
+  "localSourceMatchesSnapshot": true,
+  "uiChanges": [
+    "Removed the manual statistics refresh button.",
+    "Styled the print control to match the Zalo action button.",
+    "Matched subject/module picker typography and trigger style to the attendance pickers.",
+    "Reused the subject selection dialog with left-aligned, scrollable subject cards and a close button.",
+    "Subject names supplied in all caps display with only the first letter capitalized; source values and IDs remain unchanged."
+  ],
+  "browserTests": {
+    "passed": true,
+    "browser": "Headless Microsoft Edge",
+    "widths": [
+      320,
+      390,
+      768,
+      1280
+    ],
+    "checkedAt": "2026-12-02T07:34:05.480Z",
+    "javascriptErrors": 0,
+    "horizontalOverflow": false,
+    "dialogSelectionAndClose": true,
+    "longListScrolls": true,
+    "sentenceCaseSubjects": true,
+    "googleCalls": 0,
+    "dataWrites": 0,
+    "screenshotDesktop": "HuongDan/STATISTICS_DESKTOP.png",
+    "screenshotMobile": "HuongDan/STATISTICS_MOBILE.png",
+    "screenshotSubjectPicker": "HuongDan/STATISTICS_SUBJECT_PICKER.png"
+  },
+  "liveExport": {
+    "status": "not_retested_after_v58_fix",
+    "implementationInVersion58": "Drive.Files.export with Advanced Drive v3",
+    "lastVerifiedVersion": 54,
+    "lastResult": "failed",
+    "lastFailureStage": "download-api",
+    "lastCheckedAt": "2026-12-01T16:26:53.122Z"
+  },
+  "historicalV50Verification": {
+    "status": "passed",
+    "classCount": 10,
+    "scope": "First subject of each class, 207 students; predates newer statistics changes."
+  },
+  "nextStep": "If Export runtime health is in scope, run the live smoke check on the current deployment and verify the downloaded XLSX. Do not run RESET or write test attendance data.",
+  "savedAt": "2026-12-02T07:36:07.091Z"
+}

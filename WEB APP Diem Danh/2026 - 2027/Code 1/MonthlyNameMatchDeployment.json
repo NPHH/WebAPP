@@ -1,0 +1,18 @@
+{
+  "deployed": true,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "previousVersion": 47,
+  "version": 48,
+  "access": "ANYONE_ANONYMOUS",
+  "executeAs": "USER_DEPLOYING",
+  "changedFiles": [
+    "Index",
+    "Java",
+    "MonthlySync"
+  ],
+  "allSourceReadback": true,
+  "headManifestRestored": true,
+  "dataWrites": false,
+  "verifiedAt": "2026-12-01T08:56:26.001Z"
+}

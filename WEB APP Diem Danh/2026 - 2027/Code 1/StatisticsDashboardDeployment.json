@@ -1,0 +1,17 @@
+{
+  "deployed": true,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "previousVersion": 63,
+  "version": 64,
+  "access": "ANYONE_ANONYMOUS",
+  "executeAs": "USER_DEPLOYING",
+  "changedFiles": [
+    "Java",
+    "Statistics"
+  ],
+  "allSourceReadback": true,
+  "headManifestRestored": true,
+  "dataWrites": false,
+  "verifiedAt": "2026-12-02T10:45:09.745Z"
+}

@@ -1,0 +1,19 @@
+{
+  "deployed": true,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "previousVersion": 112,
+  "version": 113,
+  "access": "ANYONE_ANONYMOUS",
+  "executeAs": "USER_DEPLOYING",
+  "changedFiles": [
+    "Code",
+    "Grades",
+    "ResetSecurity",
+    "Statistics"
+  ],
+  "allSourceReadback": true,
+  "headManifestRestored": true,
+  "dataWrites": false,
+  "verifiedAt": "2026-12-05T13:02:54.190Z"
+}

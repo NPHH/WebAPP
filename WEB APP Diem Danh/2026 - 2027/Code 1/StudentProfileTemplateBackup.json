@@ -1,0 +1,18 @@
+{
+  "folder": {
+    "mimeType": "application/vnd.google-apps.folder",
+    "parents": [
+      "1EOALbxDCANzPrj8jENYqF2blTSoFVDSl"
+    ],
+    "id": "1Wu5tNiBwaez7Ra2kkVUgmgZKwEjaag6s",
+    "name": "Mau"
+  },
+  "file": {
+    "mimeType": "application/vnd.google-apps.spreadsheet",
+    "parents": [
+      "1Wu5tNiBwaez7Ra2kkVUgmgZKwEjaag6s"
+    ],
+    "id": "1W05lzUD4OrMG1xdomZzwD0lOiFA1-laOC_0ytZ2Y9xQ",
+    "name": "01 - Danh Sach Lop"
+  }
+}

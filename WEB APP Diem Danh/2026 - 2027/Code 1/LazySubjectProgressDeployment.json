@@ -1,0 +1,17 @@
+{
+  "deployed": true,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "previousVersion": 51,
+  "version": 52,
+  "url": "https://script.google.com/macros/s/AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6/exec",
+  "changedFiles": [
+    "WebApp"
+  ],
+  "publishedSourceReadback": true,
+  "headSourceReadback": true,
+  "classLoadStatsReads": 0,
+  "selectedSubjectProgressPreserved": true,
+  "attendanceDataWrites": false,
+  "verifiedAt": "2026-12-01T14:29:03.878Z"
+}

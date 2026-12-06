@@ -1,0 +1,27 @@
+{
+  "deployed": true,
+  "scriptId": "1EGXf6N4yjPIdwkfP-4C2ofoXsJ8z1FFUf5FhSQ_B5Q6N5QNPVYB40kZI",
+  "deploymentId": "AKfycbz2uw-LTbM_8HOsjFEy4mABGrIPEDmZ4eW4-taza190XImx30enhaoueT-V1iikRnf6",
+  "previousVersion": 41,
+  "version": 42,
+  "access": "ANYONE_ANONYMOUS",
+  "executeAs": "USER_DEPLOYING",
+  "headManifestRestored": true,
+  "allSourceReadback": true,
+  "temporaryHelperRemoved": true,
+  "changedFiles": [
+    "WebApp",
+    "Java",
+    "Index",
+    "CSS",
+    "Code",
+    "Grades",
+    "Statistics"
+  ],
+  "verifiedAt": "2026-11-30T04:53:08.890Z",
+  "anonymousHttpVerified": true,
+  "status": 200,
+  "finalHost": "script.google.com",
+  "signInRequired": false,
+  "userAuthorizedPublicAccess": true
+}
