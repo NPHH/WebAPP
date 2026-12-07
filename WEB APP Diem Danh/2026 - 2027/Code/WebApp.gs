@@ -6,8 +6,6 @@ function doGet() {
 }
 function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-const WEB_APP_ROOT_ID_ = '1EOALbxDCANzPrj8jENYqF2blTSoFVDSl';
-const WEB_APP_INFO_ID_ = '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c';
 
 // Chỉ cache cấu hình trong 60 giây; điểm danh, tên/hàng học sinh và tiến độ luôn đọc thật.
 function webCacheRead_(key, loader) {
@@ -36,7 +34,7 @@ function webRosterFiles_() {
 
 function webRosterFilesRead_() {
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
-  const folder = classListUnique_(root.getFoldersByName('01-DanhSach'), '01-DanhSach');
+  const folder = classListUnique_(root.getFoldersByName(appConfig_().folders.rosters), appConfig_().folders.rosters);
   const files = folder.getFiles();
   const result = {};
   while (files.hasNext()) {
@@ -116,9 +114,15 @@ function webTeachersRead_(department) {
 
 function webCurriculumSheet_(profession, className) {
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
-  const folder = classListUnique_(root.getFoldersByName('02-ChuongTrinhDaoTao'), '02-ChuongTrinhDaoTao');
+  const folder = classListUnique_(root.getFoldersByName(appConfig_().folders.curricula), appConfig_().folders.curricula);
   const file = curriculaFileFor_(folder, className, profession);
-  return webSheetByName_(SpreadsheetApp.openById(file.getId()), profession);
+  const book = SpreadsheetApp.openById(file.getId());
+  const names = [className + ' – ' + profession, profession, 'ChuongTrinhDaoTao'].map(webNormalizeKey_);
+  const matches = book.getSheets().filter(function(sheet) {
+    return names.indexOf(webNormalizeKey_(sheet.getName())) >= 0;
+  });
+  if (matches.length !== 1) throw new Error('Chương trình đào tạo lớp ' + className + ': cần duy nhất một sheet theo tên lớp/nghề, tên nghề hoặc ChuongTrinhDaoTao. Các sheet hiện có: ' + book.getSheets().map(function(sheet) { return sheet.getName(); }).join(', ') + '.');
+  return matches[0];
 }
 
 function webClassFile_(folderName, className, description) {
@@ -181,7 +185,7 @@ function webCurriculumDataRead_(profession, className) {
     const total = totalValue || [theory, practice, exam].reduce(function(sum, value) {
       return sum + (Number(String(value).replace(',', '.')) || 0);
     }, 0);
-    const subjectId = cell(columns.id, subject.id) || subject.id;
+    const subjectId = subject.id;
     return {
       TenMH: subject.name,
       MH_MD: cell(columns.type, subject.type),
@@ -204,7 +208,7 @@ function webCurriculumDataRead_(profession, className) {
 
 function webSubjectData_(profession, className) {
   const data = webCurriculumData_(profession, className);
-  const statisticsFile = webClassFile_('04-ThongKe', className, 'thống kê ' + className);
+  const statisticsFile = webClassFile_(appConfig_().folders.statistics, className, 'thống kê ' + className);
   const statisticsBook = SpreadsheetApp.openById(statisticsFile.getId());
   return {subjects:data.subjects,subjectDetails:data.subjectDetails.map(function(subject) {
     const statistics = webStatisticsSubject_(statisticsBook, subject._SubjectId);
@@ -229,7 +233,7 @@ function webProfileClassFields_() {
 
 function getClassData(className) {
   const cleanClassName = String(className || '').trim();
-  const rosterFile = webClassFile_('01-DanhSach', cleanClassName, 'danh sách lớp ' + cleanClassName);
+  const rosterFile = webClassFile_(appConfig_().folders.rosters, cleanClassName, 'danh sách lớp ' + cleanClassName);
   const classInfo = webInfoClass_(cleanClassName);
   const book = SpreadsheetApp.openById(rosterFile.getId());
   const sheets = book.getSheets().filter(function(sheet) {
@@ -279,7 +283,7 @@ function getClassData(className) {
   // Avoid opening 04-ThongKe and reading every subject before the class can load.
   const curriculum = webCurriculumData_(classInfo.profession, cleanClassName);
   // Xác minh lớp điểm danh đúng cấu trúc thư mục trước khi giao diện dùng lớp.
-  webClassFile_('03-DiemDanh', cleanClassName, 'điểm danh ' + cleanClassName);
+  webClassFile_(appConfig_().folders.attendance, cleanClassName, 'điểm danh ' + cleanClassName);
   return {
     className: cleanClassName,
     profession: classInfo.profession,
@@ -341,7 +345,7 @@ function saveStudentProfileField(payload) {
   lock.waitLock(10000);
   try {
     // Xác minh duy nhất tệp lớp trong thư mục cho phép, không quét toàn bộ lớp.
-    const rosterFile = webClassFile_('01-DanhSach', className, 'danh sách lớp ' + className);
+    const rosterFile = webClassFile_(appConfig_().folders.rosters, className, 'danh sách lớp ' + className);
     if (field === 'LopNghe') {
       if (!value) throw new Error('Lớp nghề không được để trống.');
       webCurriculumSheet_(value, className);
@@ -427,7 +431,7 @@ function saveAttendance(payload) {
   if (Utilities.formatDate(date, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd') !== p.attendanceDate) throw new Error('Ngày không hợp lệ.');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const monthly = SpreadsheetApp.openById(webClassFile_('03-DiemDanh', p.className, 'điểm danh').getId()).getSheetByName('T' + Number(p.attendanceDate.slice(5,7)));
+    const monthly = SpreadsheetApp.openById(webClassFile_(appConfig_().folders.attendance, p.className, 'điểm danh').getId()).getSheetByName('T' + Number(p.attendanceDate.slice(5,7)));
     if (!monthly) throw new Error('Không tìm thấy tháng điểm danh.');
     if (isOtherSubject) {
       const mc = 5 + (Number(p.attendanceDate.slice(8))-1)*2 + (p.session === 'C' ? 1 : 0);
@@ -506,7 +510,7 @@ function prepareAttendanceSession(payload) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.attendanceDate || '') || !['S','C'].includes(p.session)) throw new Error('Ngày hoặc buổi không hợp lệ.');
   const date = new Date(p.attendanceDate + 'T12:00:00+07:00');
   if (Utilities.formatDate(date,'Asia/Ho_Chi_Minh','yyyy-MM-dd') !== p.attendanceDate) throw new Error('Ngày không hợp lệ.');
-  const book = SpreadsheetApp.openById(webClassFile_('03-DiemDanh', p.className, 'điểm danh').getId());
+  const book = SpreadsheetApp.openById(webClassFile_(appConfig_().folders.attendance, p.className, 'điểm danh').getId());
   const sheet = book.getSheetByName('T' + Number(p.attendanceDate.slice(5,7)));
   if (!sheet) throw new Error('Thiếu tháng điểm danh.');
   const column = 5 + (Number(p.attendanceDate.slice(8))-1)*2 + (p.session === 'C' ? 1 : 0);
@@ -527,7 +531,7 @@ function attendanceStatisticsSheet_(p) {
   const info = webInfoClass_(p.className);
   const subjects = webCurriculumData_(info.profession, p.className).subjectDetails.filter(function(s) { return s.TenMH === p.subject; });
   if (subjects.length !== 1) throw new Error('Không xác định duy nhất môn học.');
-  const sheet = SpreadsheetApp.openById(webClassFile_('04-ThongKe', p.className, 'thống kê').getId()).getSheetByName(subjects[0]._SubjectId);
+  const sheet = SpreadsheetApp.openById(webClassFile_(appConfig_().folders.statistics, p.className, 'thống kê').getId()).getSheetByName(subjects[0]._SubjectId);
   if (!sheet) throw new Error('Thiếu trang thống kê môn học.');
   return sheet;
 }

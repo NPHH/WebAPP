@@ -1,0 +1,2 @@
+const WEB_APP_ROOT_ID_ = '1V_evm6V8Rcl9KjvUtbhuFvEbTufR-rV0';
+const WEB_APP_INFO_ID_ = '18S2occ1Ca8Il3EhiMvGJN-ZkbZvGl02C1yqyqlmdbIU';

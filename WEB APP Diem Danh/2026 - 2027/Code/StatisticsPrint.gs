@@ -108,7 +108,7 @@ function saveStatisticsPrintReport(payload) {
         : statisticsPrintXlsx_(statisticsPrintModel_(data,settings),filename);
       return {settings:settings,filename:filename,mimeType:mimeType,data:Utilities.base64Encode(blob.getBytes())};
     }
-    const book = SpreadsheetApp.openById(webClassFile_('04-ThongKe',className,'thống kê lớp '+className).getId());
+    const book = SpreadsheetApp.openById(webClassFile_(appConfig_().folders.statistics,className,'thống kê lớp '+className).getId());
     const key = monthly ? 'M'+data.month : 'S'+book.getSheetByName(subjectId).getSheetId();
     const sheet = statisticsPrintSourceSheet_(book,key);
     if (!sheet) throw new Error('Không tìm thấy trang thống kê để lưu chữ ký.');

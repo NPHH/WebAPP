@@ -1,3 +1,48 @@
+// RESET/04 owns curriculum validation and missing-ID creation.
+function resetStatisticsProgram_(folder, item) {
+  const name = item.ID_LOP + ' – ' + item.ID_NGHE;
+  const files = folder.getFilesByName(name), matches = [];
+  while (files.hasNext()) matches.push(files.next());
+  if (matches.length !== 1) throw new Error('RESET/04: Lớp ' + item.ID_LOP + ', không tìm thấy duy nhất tệp "' + name + '" trong 02-ChuongTrinhDaoTao.');
+  const file = matches[0], book = SpreadsheetApp.openById(file.getId());
+  const candidates = book.getSheets().filter(function(sheet) {
+    return [name, item.ID_NGHE, 'ChuongTrinhDaoTao'].indexOf(sheet.getName()) >= 0;
+  });
+  if (candidates.length !== 1) throw new Error('RESET/04: Lớp ' + item.ID_LOP + ', tệp "' + name + '" (' + file.getId() + '): không tìm thấy duy nhất sheet "' + name + '", "' + item.ID_NGHE + '" hoặc "ChuongTrinhDaoTao". Các sheet hiện có: ' + book.getSheets().map(function(sheet) { return sheet.getName(); }).join(', ') + '.');
+  return {item:item, fileId:file.getId(), sheet:candidates[0], rows:candidates[0].getDataRange().getValues()};
+}
+
+function statisticsPreparePrograms_(programs) {
+  const message = 'Hãy cập nhập chương trình đào tạo rồi thực hiện lại RESET/04 – Xóa thống kê';
+  const pending = [];
+  const blank = function(value) { return value == null || String(value).trim() === ''; };
+  // Validate every class before writing any IDs. Zero hours and "-" are content.
+  programs.forEach(function(program) {
+    let count = 0;
+    program.rows.slice(1).forEach(function(row, offset) {
+      if (!row.some(function(value) { return !blank(value); })) return;
+      count++;
+      const missing = [1,3,5,6,7,8,9].filter(function(column) { return blank(row[column]); });
+      if (missing.length) throw new Error(message + '\nLớp ' + program.item.ID_LOP + ', tệp ' + program.fileId + ', sheet ' + program.sheet.getName() + ', dòng ' + (offset + 2) + ': thiếu cột ' + missing.map(function(column) { return String.fromCharCode(65 + column); }).join(', ') + '.');
+      if (blank(row[2])) {
+        const id = gradesInitials_(row[1]);
+        if (!id || id.length > 100 || /[\\\/\?\*\[\]:]/.test(id)) throw new Error(message + '\nKhông tạo được ID_MH tại dòng ' + (offset + 2) + '.');
+        pending.push({sheet:program.sheet, row:offset + 2, id:id});
+      }
+    });
+    if (!count) throw new Error(message + '\nLớp ' + program.item.ID_LOP + ': chưa có môn học.');
+  });
+  // Write only blank C cells; retain existing IDs, formulas, and dropdowns.
+  pending.forEach(function(cell) { cell.sheet.getRange(cell.row, 3).setValue(cell.id); });
+  if (pending.length) {
+    SpreadsheetApp.flush();
+    pending.forEach(function(cell) { if (String(cell.sheet.getRange(cell.row, 3).getValue()) !== cell.id) throw new Error('Không xác minh được mã ID_MH tại ' + cell.sheet.getName() + '!C' + cell.row + '. Chưa xóa thống kê.'); });
+    webCacheInvalidate_();
+    return true;
+  }
+  return false;
+}
+
 function statisticsSubjects_(sheet) {
   const rows = sheet.getDataRange().getValues();
   const headers = (rows[0] || []).map(attendanceNormalizeHeader_);
@@ -13,39 +58,44 @@ function statisticsSubjects_(sheet) {
   rows.slice(1).forEach(function(row) {
     const id = String(row[idCol] || '').trim(), name = String(row[nameCol] || '').trim();
     if (!id && !name) return;
-    if (!id || !name || id.length > 100 || /[\\\/\?\*\[\]:]/.test(id) || id === 'Môn Học' || seen[id.toLowerCase()]) throw new Error('ID_MH thiếu, trùng hoặc không hợp lệ: ' + id);
+    if (!id || !name || id.length > 100 || /[\\\/\?\*\[\]:]/.test(id) || id === 'Môn Học') throw new Error('ID_MH thiếu hoặc không hợp lệ: ' + id);
     const type = String(row[typeCol] || '').trim(), hours = row[hoursCol];
     if (!type || hours === '' || !Number.isFinite(Number(hours)) || Number(hours) < 0) throw new Error('Thiếu MH-MD hoặc tổng số giờ không hợp lệ: ' + id);
-    seen[id.toLowerCase()] = true;
-    result.push({id:id, name:name, type:type, hours:Number(hours)});
+    result.push({id:subjectSheetKey_(id, seen), name:name, type:type, hours:Number(hours)});
   });
   if (!result.length) throw new Error('Chương trình chưa có ID_MH: ' + sheet.getName());
   return result;
 }
 
 function resetStatisticsStart_() {
+  return resetOperationStartLocked_(resetStatisticsStart_Unlocked_);
+}
+
+function resetStatisticsStart_Unlocked_() {
   const running = resetOperationRead_();
   if (running && running.status === 'running') return resetOperationPending_(running);
-  const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
   const folder = function(name) { return classListUnique_(root.getFoldersByName(name), name); };
-  const destination = folder('04-ThongKe'), roster = folder('01-DanhSach'), curricula = folder('02-ChuongTrinhDaoTao');
-  const template = classListUnique_(folder('00-Mau').getFilesByName('03 – Thong Ke'), '03 – Thong Ke');
+  const destination = folder(appConfig_().folders.statistics), roster = folder(appConfig_().folders.rosters), curricula = folder(appConfig_().folders.curricula);
+  const infoSheet = SpreadsheetApp.openById(WEB_APP_INFO_ID_).getSheetByName('INFO');
+  if (!infoSheet) throw new Error('RESET/04: Tệp INFO cấu hình thiếu sheet INFO. Chưa xóa thống kê.');
+  const classes = classListReadRows_(infoSheet.getDataRange().getDisplayValues());
+  const programs = classes.map(function(item) { return resetStatisticsProgram_(curricula, item); });
+  if (statisticsPreparePrograms_(programs)) return 'Đã tạo mã ID môn học, mô đun. Hãy kiểm tra 02 – Chương trình đào tạo rồi thực hiện lại RESET/04 – Xóa thống kê';
+  const template = classListUnique_(folder(appConfig_().folders.templates).getFilesByName(appConfig_().templates.statistics), appConfig_().templates.statistics);
   const base = SpreadsheetApp.openById(template.getId()).getSheetByName('Môn Học');
   if (!base || base.getMaxRows() < 108 || base.getMaxColumns() < 9) throw new Error('Mẫu phải có sheet Môn Học và 100 hàng học sinh từ 9 đến 108.');
-  const info = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-  const classes = classListReadRows_(SpreadsheetApp.openById(info.getId()).getSheetByName('INFO').getDataRange().getDisplayValues());
-  const books = Object.create(null);
-  classes.forEach(function(item) {
-    books[item.ID_LOP] = curriculaFileFor_(curricula, item.ID_LOP, item.ID_NGHE).getId();
-  });
-  classes.forEach(function(item) {
-    if (!books[item.ID_LOP]) throw new Error('Thiếu chương trình nghề ' + item.ID_NGHE);
-    statisticsSubjects_(SpreadsheetApp.openById(books[item.ID_LOP]).getSheetByName(item.ID_NGHE));
+  const books = Object.create(null), sheets = Object.create(null);
+  programs.forEach(function(program) {
+    const item = program.item;
+    books[item.ID_LOP] = program.fileId;
+    sheets[item.ID_LOP] = program.sheet.getName();
+    statisticsSubjects_(program.sheet);
     if (gradesRoster_(roster, item.ID_LOP).length > 100) throw new Error('Lớp ' + item.ID_LOP + ' vượt 100 học sinh.');
   });
   const old = [], existing = destination.getFiles();
   while (existing.hasNext()) old.push(existing.next().getId());
-  const state = {action:'resetStatistics', title:'Xóa thống kê', status:'running', phase:'trash', total:classes.length, completed:0, nextIndex:0, classes:classes, curriculaBooks:books, destinationId:destination.getId(), rosterFolderId:roster.getId(), templateId:template.getId(), oldFileIds:old, trashedFileIds:[], createdFileIds:[], currentFileId:''};
+  const state = {action:'resetStatistics', title:'Xóa thống kê', status:'running', phase:'trash', total:classes.length, completed:0, nextIndex:0, classes:classes, curriculaBooks:books, curriculaSheets:sheets, destinationId:destination.getId(), rosterFolderId:roster.getId(), templateId:template.getId(), oldFileIds:old, trashedFileIds:[], createdFileIds:[], currentFileId:''};
   resetOperationClear_(); resetOperationWrite_(state);
   try { resetOperationSchedule_(); } catch (error) { resetOperationClear_(); throw error; }
   return resetOperationPending_(state);
@@ -53,7 +103,7 @@ function resetStatisticsStart_() {
 
 function resetStatisticsCreateOne_(state) {
   const item = state.classes[state.nextIndex];
-  const subjects = statisticsSubjects_(SpreadsheetApp.openById((state.curriculaBooks[item.ID_LOP] || state.curriculaBooks[item.ID_NGHE])).getSheetByName(item.ID_NGHE));
+  const subjects = statisticsSubjects_(SpreadsheetApp.openById((state.curriculaBooks[item.ID_LOP] || state.curriculaBooks[item.ID_NGHE])).getSheetByName((state.curriculaSheets || {})[item.ID_LOP] || item.ID_NGHE));
   const students = gradesRoster_(DriveApp.getFolderById(state.rosterFolderId), item.ID_LOP);
   if (students.length > 100) throw new Error('Lớp ' + item.ID_LOP + ' vượt 100 học sinh.');
   const file = DriveApp.getFileById(state.templateId).makeCopy(item.ID_LOP, DriveApp.getFolderById(state.destinationId));
@@ -103,7 +153,7 @@ function statisticsSourceError_(value) {
 function statisticsRound_(value) { return Math.round(value * 10000) / 10000; }
 
 function statisticsRoster_(className) {
-  const file = webClassFile_('01-DanhSach', className, 'danh sách lớp ' + className);
+  const file = webClassFile_(appConfig_().folders.rosters, className, 'danh sách lớp ' + className);
   const book = SpreadsheetApp.openById(file.getId());
   const matches = book.getSheets().map(function(sheet) {
     const values = sheet.getDataRange().getDisplayValues(), headers = values[0] || [];
@@ -149,7 +199,7 @@ function statisticsOrderStudents_(students, roster, warn) {
 function getStatisticsDashboard(payload) {
   const p = payload || {}, className = String(p.className || '').trim();
   if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để xem thống kê.');
-  const file = webClassFile_('04-ThongKe', className, 'thống kê lớp ' + className);
+  const file = webClassFile_(appConfig_().folders.statistics, className, 'thống kê lớp ' + className);
   const book = SpreadsheetApp.openById(file.getId());
   const warnings = [], warn = function(message) { if (warnings.indexOf(message) < 0) warnings.push(message); };
   const sheets = book.getSheets().filter(function(sheet) { return webNormalizeKey_(sheet.getName()) !== webNormalizeKey_('Môn Học') && !/^__IN_[SM]\d+$/.test(sheet.getName()); });
@@ -253,7 +303,7 @@ function getMonthlyStatisticsDashboard(payload) {
   const p = payload || {}, className = String(p.className || '').trim(), month = Number(p.month);
   if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để xem thống kê.');
   if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error('Vui lòng chọn tháng từ 1 đến 12.');
-  const file = webClassFile_('04-ThongKe', className, 'thống kê lớp ' + className);
+  const file = webClassFile_(appConfig_().folders.statistics, className, 'thống kê lớp ' + className);
   const book = SpreadsheetApp.openById(file.getId());
   const sheets = book.getSheets().filter(function(sheet) { return webNormalizeKey_(sheet.getName()) !== webNormalizeKey_('Môn Học') && !/^__IN_[SM]\d+$/.test(sheet.getName()); });
   if (!sheets.length) throw new Error('Tệp thống kê lớp ' + className + ' chưa có trang môn học.');
@@ -338,12 +388,19 @@ function getMonthlyStatisticsDashboard(payload) {
     warnings:warnings, sessionCount:sessionCount, teachingHours:teachingHours ? statisticsRound_(teachingHours) : null, updatedAt:new Date().toISOString()};
 }
 
+function statisticsExportSource_(payload, className) {
+  const category = (payload || {}).category, monthly = category === 'statistics-month', grades = category === 'grades';
+  const folder = grades ? appConfig_().folders.grades : monthly ? appConfig_().folders.attendance : appConfig_().folders.statistics;
+  const file = webClassFile_(folder, className, (grades ? 'bảng điểm ' : monthly ? 'điểm danh ' : 'thống kê lớp ') + className);
+  return {file:file, gid:'', monthly:monthly, grades:grades};
+}
+
 function getStatisticsSourceUrl(payload) {
   const p = payload || {}, className = String(p.className || '').trim();
   if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để mở tệp nguồn.');
-  const file = webClassFile_('04-ThongKe', className, 'thống kê lớp ' + className);
-  let gid = '';
-  if (p.subjectId != null && String(p.subjectId).trim()) {
+  const source = statisticsExportSource_(p, className), file = source.file;
+  let gid = source.gid;
+  if (!source.monthly && p.subjectId != null && String(p.subjectId).trim()) {
     const subjectId = String(p.subjectId).trim();
     if (subjectId.length > 100) throw new Error('Môn học đã chọn không hợp lệ.');
     const sheet = SpreadsheetApp.openById(file.getId()).getSheetByName(subjectId);
@@ -356,11 +413,15 @@ function getStatisticsSourceUrl(payload) {
 }
 
 function downloadStatisticsWorkbook(payload) {
-  const className = String((payload || {}).className || '').trim();
-  if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để tải tệp thống kê.');
-  const file = webClassFile_('04-ThongKe', className, 'thống kê lớp ' + className);
-  const filename = className + ' – Thong Ke.xlsx';
+  const p = payload || {}, className = String(p.className || '').trim();
+  if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để tải tệp Excel.');
+  const source = statisticsExportSource_(p, className), file = source.file, monthly = source.monthly;
+  const filename = className + (source.grades ? ' - Bang Diem' : ' - Diem Danh - ' + (monthly ? 'Thang' : 'Lop')) + '.xlsx';
   const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  const blob = Drive.Files.export(file.getId(), mimeType).setName(filename);
+  const url = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(file.getId()) + '/export?format=xlsx';
+  const response = UrlFetchApp.fetch(url, {headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions:true});
+  if (response.getResponseCode() !== 200) throw new Error('Không xuất được tệp Excel (HTTP ' + response.getResponseCode() + '). Hãy thử lại.');
+  const blob = response.getBlob();
+  if (!/^application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet(?:;|$)/i.test(blob.getContentType())) throw new Error('Dữ liệu xuất không phải tệp XLSX. Hãy thử lại.');
   return {filename:filename, mimeType:mimeType, data:Utilities.base64Encode(blob.getBytes())};
 }

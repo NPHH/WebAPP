@@ -2,7 +2,17 @@ function gradesInitials_(name) {
   return String(name || '').trim().split(/\s+/).filter(Boolean).map(function(word) { return Array.from(word)[0]; }).join('').toUpperCase();
 }
 
-function gradesSubjects_(sheet, writeIds, sourceRows) {
+// Keep the curriculum code unchanged; allocate a separate key for each subject sheet.
+function subjectSheetKey_(code, used) {
+  let key = code, suffix = 2;
+  while (used[key.toLowerCase()]) key = code + '_' + suffix++;
+  if (key.length > 100) throw new Error('Tên sheet môn học vượt 100 ký tự: ' + key);
+  used[key.toLowerCase()] = true;
+  return key;
+}
+
+function gradesSubjects_(sheet, writeIds, sourceRows, validateOnly) {
+  if (!sheet) throw new Error('Không tìm thấy sheet chương trình đào tạo. Hãy kiểm tra tên sheet phải khớp ID_NGHE trong INFO trước khi RESET/05.');
   const rows = sourceRows || sheet.getDataRange().getValues();
   const headers = (rows[0] || []).map(attendanceNormalizeHeader_);
   const field = function(name, fallback) { const i = headers.indexOf(attendanceNormalizeHeader_(name)); return i < 0 ? fallback : i; };
@@ -10,18 +20,20 @@ function gradesSubjects_(sheet, writeIds, sourceRows) {
   const typeIndex = headers.findIndex(function(header) { return typeKey(header) === 'mhmd'; }), theory = field('Lý thuyết', 6), practice = field('Thực hành', 7), exam = field('Thi', 8);
   const seen = Object.create(null), subjects = [];
   const ids = rows.slice(1).map(function(row, index) {
-    const name = String(row[1] || '').trim(), id = gradesInitials_(name);
+    const name = String(row[1] || '').trim();
+    const savedId = String(row[2] == null ? '' : row[2]).trim();
+    const id = savedId;
     if (name) {
-      if (id.length > 100 || /[\\\/\?\*\[\]:]/.test(id) || id === 'BangDiem' || seen[id]) throw new Error('ID_MH trùng hoặc không hợp lệ: ' + id + ' trong ' + sheet.getName());
-      seen[id] = true;
+      if (!id) throw new Error('Thiếu ID_MH. Hãy thực hiện RESET/04 – Xóa thống kê để tạo và kiểm tra mã trước khi RESET/05.');
+      if (id.length > 100 || /[\\\/\?\*\[\]:]/.test(id) || id === 'BangDiem') throw new Error('ID_MH không hợp lệ: ' + id + ' trong ' + sheet.getName());
+      const sheetKey = subjectSheetKey_(id, seen);
       const type = typeIndex < 0 ? '' : String(row[typeIndex] || '').trim();
       if (!type) throw new Error('Thiếu MH-MD của môn ' + name + ' trong ' + sheet.getName());
-      subjects.push({id:id, name:name, type:type, theory:row[theory], practice:row[practice], exam:row[exam], sourceId:sheet.getParent().getId(), sourceSheet:sheet.getName(), sourceRow:index + 2});
+      subjects.push({id:sheetKey, code:id, name:name, type:type, theory:row[theory], practice:row[practice], exam:row[exam], sourceId:sheet.getParent().getId(), sourceSheet:sheet.getName(), sourceRow:index + 2});
     }
-    return [id];
+    return [name ? id : savedId];
   });
   if (!subjects.length) throw new Error('Chương trình ' + sheet.getName() + ' chưa có môn học.');
-  if (writeIds && ids.length) sheet.getRange(2, 3, ids.length, 1).setValues(ids);
   return subjects;
 }
 
@@ -32,7 +44,7 @@ function gradesContext_(className, subjectId) {
   const details = webCurriculumData_(info.profession, cleanClassName).subjectDetails;
   const matches = details.filter(function(subject) { return String(subject._SubjectId || '') === cleanSubjectId; });
   if (matches.length !== 1) throw new Error('Không tìm thấy duy nhất ID_MH ' + cleanSubjectId + ' trong chương trình của lớp ' + cleanClassName + '.');
-  const rosterFile = webClassFile_('01-DanhSach', cleanClassName, 'danh sách lớp ' + cleanClassName);
+  const rosterFile = webClassFile_(appConfig_().folders.rosters, cleanClassName, 'danh sách lớp ' + cleanClassName);
   const roster = classRosterSource_(SpreadsheetApp.openById(rosterFile.getId()), ['HoVaTen'], cleanClassName);
   const students = [];
   roster.values.slice(1).forEach(function(row, index) {
@@ -43,7 +55,7 @@ function gradesContext_(className, subjectId) {
     students.push({id:mssv || stt || String(index + 1), name:name});
   });
   if (!students.length || students.length > 100) throw new Error('Sĩ số lớp phải từ 1 đến 100 học sinh để khớp bảng điểm đã tạo.');
-  const gradeFile = webClassFile_('05-BangDiem', cleanClassName, 'bảng điểm lớp ' + cleanClassName);
+  const gradeFile = webClassFile_(appConfig_().folders.grades, cleanClassName, 'bảng điểm lớp ' + cleanClassName);
   const book = SpreadsheetApp.openById(gradeFile.getId());
   const sheet = webSheetByName_(book, cleanSubjectId);
   return {className:cleanClassName, subjectId:cleanSubjectId, info:info, subject:matches[0], students:students, file:gradeFile, sheet:sheet};
@@ -141,28 +153,46 @@ function gradesRoster_(folder, id) {
 }
 
 function resetGradesStart_() {
+  return resetOperationStartLocked_(resetGradesStart_Unlocked_);
+}
+
+function resetGradesStart_Unlocked_() {
   const running = resetOperationRead_();
   if (running && running.status === 'running') return resetOperationPending_(running);
-  const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
   const folder = function(name) { return classListUnique_(root.getFoldersByName(name), name); };
-  const destination = folder('05-BangDiem'), roster = folder('01-DanhSach'), curricula = folder('02-ChuongTrinhDaoTao');
-  const template = classListUnique_(folder('00-Mau').getFilesByName('04 – Bang Diem'), '04 – Bang Diem');
+  const destination = folder(appConfig_().folders.grades), roster = folder(appConfig_().folders.rosters), curricula = folder(appConfig_().folders.curricula);
+  const infoBook = SpreadsheetApp.openById(WEB_APP_INFO_ID_);
+  const infoSheet = infoBook.getSheetByName('INFO');
+  if (!infoSheet) throw new Error('RESET/05: File INFO cấu hình (' + WEB_APP_INFO_ID_ + ') không có sheet tên "INFO". Các sheet hiện có: ' + infoBook.getSheets().map(function(sheet) { return sheet.getName(); }).join(', ') + '. Hãy kiểm tra WEB_APP_INFO_ID_ và tên sheet. Chưa xóa bảng điểm.');
+  const classes = classListReadRows_(infoSheet.getDataRange().getDisplayValues());
+  const books = Object.create(null);
+  const programs = classes.map(function(item) { return resetStatisticsProgram_(curricula, item); });
+  const sheets = Object.create(null);
+  programs.forEach(function(program) {
+    books[program.item.ID_LOP] = program.fileId;
+    sheets[program.item.ID_LOP] = program.sheet.getName();
+    gradesSubjects_(program.sheet, false, program.rows);
+  });
+  const template = classListUnique_(folder(appConfig_().folders.templates).getFilesByName(appConfig_().templates.grades), appConfig_().templates.grades);
   const base = SpreadsheetApp.openById(template.getId()).getSheetByName('BangDiem');
   if (!base || base.getMaxRows() < 114 || base.getMaxColumns() < 14) throw new Error('Mẫu BangDiem phải có 100 dòng học sinh (13–112) và phần ký tên từ dòng 114.');
-  const info = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-  const classes = classListReadRows_(SpreadsheetApp.openById(info.getId()).getSheetByName('INFO').getDataRange().getDisplayValues());
-  const books = Object.create(null);
-  classes.forEach(function(item) {
-    books[item.ID_LOP] = curriculaFileFor_(curricula, item.ID_LOP, item.ID_NGHE).getId();
-  });
   classes.forEach(function(item) {
     if (!books[item.ID_LOP]) throw new Error('Thiếu chương trình nghề ' + item.ID_NGHE);
     if (gradesRoster_(roster, item.ID_LOP).length > 100) throw new Error('Lớp ' + item.ID_LOP + ' vượt 100 hàng học sinh của mẫu.');
   });
-  classes.forEach(function(item) { gradesSubjects_(SpreadsheetApp.openById(books[item.ID_LOP]).getSheetByName(item.ID_NGHE), true); });
+  const warnings = [];
+  programs.forEach(function(program) {
+    const item = program.item;
+    const subjects = gradesSubjects_(program.sheet, false, program.rows);
+    subjects.forEach(function(subject) {
+      if (subject.id !== subject.code) warnings.push(item.ID_LOP + ' / ' + item.ID_NGHE + ': môn ' + subject.name + ' trùng ID_MH ' + subject.code + ', dùng sheet ' + subject.id + '.');
+    });
+  });
   const old = [], existing = destination.getFiles();
   while (existing.hasNext()) old.push(existing.next().getId());
-  const state = {action:'resetGrades', title:'Xóa bảng điểm', status:'running', phase:'trash', total:classes.length, completed:0, nextIndex:0, classes:classes, curriculaBooks:books, destinationId:destination.getId(), rosterFolderId:roster.getId(), templateId:template.getId(), oldFileIds:old, trashedFileIds:[], createdFileIds:[], currentFileId:''};
+  const state = {action:'resetGrades', title:'Xóa bảng điểm', status:'running', phase:'trash', total:classes.length, completed:0, nextIndex:0, classes:classes, curriculaBooks:books, curriculaSheets:sheets, destinationId:destination.getId(), rosterFolderId:roster.getId(), templateId:template.getId(), oldFileIds:old, trashedFileIds:[], createdFileIds:[], currentFileId:''};
+  state.warnings = warnings;
   resetOperationClear_(); resetOperationWrite_(state);
   try { resetOperationSchedule_(); } catch (error) { resetOperationClear_(); throw error; }
   return resetOperationPending_(state);
@@ -170,9 +200,12 @@ function resetGradesStart_() {
 
 function resetGradesCreateOne_(state) {
   const item = state.classes[state.nextIndex];
-  const subjects = gradesSubjects_(SpreadsheetApp.openById((state.curriculaBooks[item.ID_LOP] || state.curriculaBooks[item.ID_NGHE])).getSheetByName(item.ID_NGHE), false);
+  const subjects = gradesSubjects_(SpreadsheetApp.openById((state.curriculaBooks[item.ID_LOP] || state.curriculaBooks[item.ID_NGHE])).getSheetByName((state.curriculaSheets || {})[item.ID_LOP] || item.ID_NGHE), false);
   const students = gradesRoster_(DriveApp.getFolderById(state.rosterFolderId), item.ID_LOP);
-  const file = DriveApp.getFileById(state.templateId).makeCopy(item.ID_LOP, DriveApp.getFolderById(state.destinationId));
+  const file = resetDriveAction_('Sao chép mẫu bảng điểm cho lớp ' + item.ID_LOP,
+    'mẫu ' + state.templateId + ' → thư mục ' + state.destinationId, function() {
+      return DriveApp.getFileById(state.templateId).makeCopy(item.ID_LOP, DriveApp.getFolderById(state.destinationId));
+    });
   state.createdFileIds.push(file.getId()); state.currentFileId = file.getId(); resetOperationWrite_(state);
   const book = SpreadsheetApp.openById(file.getId()), base = book.getSheetByName('BangDiem');
   subjects.forEach(function(subject) {
@@ -187,8 +220,9 @@ function resetGradesCreateOne_(state) {
     sheet.getRange('A4').setValue((subject.type + ' : ' + subject.name).toUpperCase());
     sheet.getRange('A5').setValue('Lớp: ' + item.ID_LOP + '   Nghề: ' + item.ID_NGHE + '   Năm học: ' + item.ID_NAM);
     sheet.getRange('B7').setValue(subject.id);
-    sheet.getRange('C8').setFormula(gradesImportFormula_(subject.sourceId, subject.sourceSheet, 'G' + subject.sourceRow));
-    sheet.getRange('C9').setFormula('=SUM(' + gradesImportFormula_(subject.sourceId, subject.sourceSheet, 'H' + subject.sourceRow + ':I' + subject.sourceRow).slice(1) + ')');
+    const hours = gradesHoursFormulas_(subject);
+    sheet.getRange('C8').setFormula(hours.theory);
+    sheet.getRange('C9').setFormula(hours.practice);
     // Mẫu thêm dòng ngày ký: ID_KHOA nằm ở B115 trước khi rút gọn sĩ số.
     sheet.getRange('B115').setValue(department);
     sheet.getRange('B13:C112').clearContent();
@@ -221,11 +255,24 @@ function gradesImportFormula_(id, sheet, range) {
   return '=IMPORTRANGE("' + id + '";"' + reference.replace(/"/g, '""') + '")';
 }
 
+// Keep hours linked to the curriculum, including subsequent exam-format changes.
+function gradesHoursFormulas_(subject) {
+  const imported = function(column) {
+    return gradesImportFormula_(subject.sourceId, subject.sourceSheet, column + subject.sourceRow).slice(1);
+  };
+  const format = 'LOWER(TRIM(' + imported('J') + '))';
+  // Blank, "-", or an unrecognized format does not allocate exam hours.
+  return {
+    theory:'=SUM(' + imported('G') + ';IF(' + format + '="viết tự luận";' + imported('I') + ';0))',
+    practice:'=SUM(' + imported('H') + ';IF(' + format + '="thực hành";' + imported('I') + ';0))'
+  };
+}
+
 // Export the existing sheet itself; never reconstruct the grade template.
 function getGradePrintRegion(className, subjectId) {
   const cleanClass = String(className || '').trim(), cleanSubject = String(subjectId || '').trim();
   if (!cleanClass || !cleanSubject) throw new Error('Hãy chọn lớp và môn học trước khi in.');
-  const file = webClassFile_('05-BangDiem', cleanClass, 'bảng điểm lớp ' + cleanClass);
+  const file = webClassFile_(appConfig_().folders.grades, cleanClass, 'bảng điểm lớp ' + cleanClass);
   const sheet = webSheetByName_(SpreadsheetApp.openById(file.getId()), cleanSubject);
   const lastRow = sheet.getLastRow();
   if (!lastRow) throw new Error('Sheet bảng điểm chưa có nội dung để in.');
@@ -246,7 +293,7 @@ function getGradePrintRegion(className, subjectId) {
 function getGradePrintExcel(className, subjectId) {
   const cleanClass = String(className || '').trim(), cleanSubject = String(subjectId || '').trim();
   if (!cleanClass || !cleanSubject) throw new Error('Hãy chọn lớp và môn học trước khi xuất Excel.');
-  const file = webClassFile_('05-BangDiem', cleanClass, 'bảng điểm lớp ' + cleanClass);
+  const file = webClassFile_(appConfig_().folders.grades, cleanClass, 'bảng điểm lớp ' + cleanClass);
   const sheet = webSheetByName_(SpreadsheetApp.openById(file.getId()), cleanSubject);
   if (!sheet.getLastRow()) throw new Error('Sheet bảng điểm chưa có nội dung để xuất.');
   const url = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(file.getId()) + '/export?' +
@@ -270,7 +317,7 @@ function saveGradePrintSettings(payload) {
   if (rowHeightEnabled && (!Number.isInteger(rowHeight) || rowHeight < 12 || rowHeight > 120)) throw new Error('Giãn dòng học sinh phải từ 12 đến 120 px.');
   const date = String(p.date || '').trim();
   if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(new Date(date + 'T00:00:00Z').getTime()) || new Date(date + 'T00:00:00Z').toISOString().slice(0,10) !== date)) throw new Error('Ngày ký không hợp lệ.');
-  const file = webClassFile_('05-BangDiem', className, 'bảng điểm lớp ' + className);
+  const file = webClassFile_(appConfig_().folders.grades, className, 'bảng điểm lớp ' + className);
   const sheet = webSheetByName_(SpreadsheetApp.openById(file.getId()), subjectId);
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -311,7 +358,7 @@ function checkGradePrintAccess() {
 function getGradePrintPreview(className, subjectId) {
   const cleanClass = String(className || '').trim(), cleanSubject = String(subjectId || '').trim();
   if (!cleanClass || !cleanSubject) throw new Error('Hãy chọn lớp và môn học trước khi xem.');
-  const file = webClassFile_('05-BangDiem', cleanClass, 'bảng điểm lớp ' + cleanClass);
+  const file = webClassFile_(appConfig_().folders.grades, cleanClass, 'bảng điểm lớp ' + cleanClass);
   const sheet = webSheetByName_(SpreadsheetApp.openById(file.getId()), cleanSubject);
   const lastRow = sheet.getLastRow();
   if (!lastRow) throw new Error('Sheet bảng điểm chưa có nội dung.');

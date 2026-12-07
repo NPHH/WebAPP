@@ -1,3 +1,0 @@
-import fs from 'node:fs/promises';import {pathToFileURL} from 'node:url';
-const {initAuth}=await import(pathToFileURL('C:/Users/OneBee/AppData/Roaming/npm/node_modules/@google/clasp/build/src/auth/auth.js'));const {credentials}=await initAuth({userKey:'default'});const id=JSON.parse(await fs.readFile('.clasp.json')).scriptId;
-try{const r=await credentials.request({url:'https://script.googleapis.com/v1/projects/'+id+'/content',timeout:15000,retry:false});console.log(JSON.stringify(r.data.files.map(f=>({name:f.name,length:f.source?.length}))));}catch(e){console.log(e.code,e.message);process.exitCode=1;}

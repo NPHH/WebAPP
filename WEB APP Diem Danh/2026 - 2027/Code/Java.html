@@ -1449,11 +1449,6 @@ function prepareExportPanel() {
   classes.forEach(function(option) { select.add(new Option(option.textContent, option.value)); });
   if (classes.some(function(option) { return option.value === previous; })) select.value = previous;
   else if (classes.some(function(option) { return option.value === classPicker.value; })) select.value = classPicker.value;
-  const monthSelect = document.getElementById('exportMonthSelect');
-  if (!monthSelect.options.length) {
-    for (let month = 1; month <= 12; month++) monthSelect.add(new Option('Tháng ' + month, String(month)));
-  monthSelect.value = new Intl.DateTimeFormat('en-US', {month:'numeric', timeZone:'Asia/Ho_Chi_Minh'}).format(new Date());
-  }
   updateExportActions();
 }
 
@@ -1461,26 +1456,29 @@ function updateExportActions() {
   const className = document.getElementById('exportClassSelect').value;
   const report = document.getElementById('exportReportSelect'), category = report.value;
   report.disabled = !className;
-  document.getElementById('exportMonthField').hidden = category !== 'statistics-month';
-  const active = !!className && (category === 'statistics-class' || category === 'statistics-month');
+  const active = !!className && (category === 'statistics-class' || category === 'statistics-month' || category === 'grades');
   document.getElementById('exportDownloadButton').disabled = !active;
   document.getElementById('exportOpenSourceButton').disabled = !active;
   const message = document.getElementById('exportMessage');
-  message.textContent = active ? 'Tệp sẽ được tải với tên ' + className + ' – Thong Ke.xlsx.' :
-    className ? 'Chọn danh mục xuất thống kê.' : 'Chọn lớp và danh mục để tiếp tục.';
+  const filename = className + (category === 'grades' ? ' - Bang Diem' : ' - Diem Danh - ' + (category === 'statistics-month' ? 'Thang' : 'Lop')) + '.xlsx';
+  document.getElementById('exportFilename').textContent = active ? filename : 'Chưa chọn tệp';
+  document.getElementById('exportSourceHint').textContent = active ? (category === 'grades' ? '05-BangDiem/' : category === 'statistics-month' ? '03-DiemDanh/' : '04-ThongKe/') + className : 'Chọn lớp và loại dữ liệu.';
+  document.getElementById('exportScopeHint').textContent = active ? (category === 'grades' ? 'Toàn bộ các sheet môn học trong tệp bảng điểm của lớp.' : category === 'statistics-month' ? 'Toàn bộ các sheet tháng trong tệp lớp. Không cần chọn tháng.' : 'Toàn bộ bảng thống kê của lớp.') : 'Tệp Excel (.xlsx) giữ định dạng của tệp nguồn.';
+  message.textContent = active ? 'Sẵn sàng tải tệp Excel.' :
+    className ? 'Chọn loại dữ liệu cần tải.' : 'Chọn lớp và danh mục để tiếp tục.';
   message.className = 'import-message';
 }
 
 function downloadStatisticsExport() {
   const className = document.getElementById('exportClassSelect').value;
   const category = document.getElementById('exportReportSelect').value;
-  if (!className || (category !== 'statistics-class' && category !== 'statistics-month')) return;
+  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades')) return;
   const button = document.getElementById('exportDownloadButton'), message = document.getElementById('exportMessage');
   button.disabled = true;
   message.textContent = 'Đang tạo tệp Excel…';
   google.script.run.withSuccessHandler(function(result) {
     button.disabled = false;
-    if (!result || !result.data || !result.filename) { message.textContent = 'Không nhận được tệp thống kê.'; message.className = 'import-message error'; return; }
+    if (!result || !result.data || !result.filename) { message.textContent = 'Không nhận được tệp Excel.'; message.className = 'import-message error'; return; }
     const binary = atob(result.data), bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const url = URL.createObjectURL(new Blob([bytes], {type:result.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
@@ -1493,19 +1491,19 @@ function downloadStatisticsExport() {
     button.disabled = false;
     message.textContent = 'Không tải được tệp. ' + getErrorMessage(error);
     message.className = 'import-message error';
-  }).downloadStatisticsWorkbook({className:className});
+  }).downloadStatisticsWorkbook({className:className, category:category});
 }
 
 function openStatisticsSourceFromSettings() {
   const className = document.getElementById('exportClassSelect').value;
   const category = document.getElementById('exportReportSelect').value;
-  if (!className || (category !== 'statistics-class' && category !== 'statistics-month')) return;
+  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades')) return;
   const popup = window.open('about:blank', '_blank');
   const button = document.getElementById('exportOpenSourceButton'), message = document.getElementById('exportMessage');
   button.disabled = true; message.textContent = 'Đang mở tệp nguồn…';
   google.script.run.withSuccessHandler(function(result) {
     button.disabled = false;
-    if (!result || !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+\/edit$/.test(result.url || '')) {
+    if (!result || !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+\/edit(?:\?gid=\d+#gid=\d+)?$/.test(result.url || '')) {
       if (popup) popup.close();
       message.textContent = 'Địa chỉ tệp nguồn không hợp lệ.'; message.className = 'import-message error'; return;
     }
@@ -1520,7 +1518,7 @@ function openStatisticsSourceFromSettings() {
     if (popup) popup.close();
     message.textContent = 'Không mở được tệp nguồn. ' + getErrorMessage(error);
     message.className = 'import-message error';
-  }).getStatisticsSourceUrl({className:className});
+  }).getStatisticsSourceUrl({className:className, category:category});
 }
 
 /* Link cấu hình theo khoa/lớp; số thứ tự yêu cầu chặn callback của lựa chọn cũ. */

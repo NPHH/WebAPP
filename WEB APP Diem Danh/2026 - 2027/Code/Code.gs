@@ -307,15 +307,19 @@ function resetLongOperationWorker_() {
 }
 
 function resetClassListsStart_() {
+  return resetOperationStartLocked_(resetClassListsStart_Unlocked_);
+}
+
+function resetClassListsStart_Unlocked_() {
   const running = resetOperationRead_();
   if (running && running.status === 'running') return resetOperationPending_(running, 'Đang có một lượt RESET khác chạy.');
 
-  const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
-  const destination = classListUnique_(root.getFoldersByName('01-DanhSach'), '01-DanhSach');
-  const templates = classListUnique_(root.getFoldersByName('00-Mau'), '00-Mau');
-  const template = classListUnique_(templates.getFilesByName('01 - Danh Sach Lop'), '01 - Danh Sach Lop');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
+  const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.rosters), appConfig_().folders.rosters);
+  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
+  const template = classListUnique_(templates.getFilesByName(appConfig_().templates.roster), appConfig_().templates.roster);
   const infoFile = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-  if (infoFile.getId() !== '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c') throw new Error('INFO không trùng tệp đã xác minh.');
+  if (infoFile.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (template.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu phải là Google Trang tính.');
   const sheet = SpreadsheetApp.openById(infoFile.getId()).getSheetByName('INFO');
   if (!sheet) throw new Error('Không có trang INFO.');
@@ -338,16 +342,20 @@ function resetClassListsStart_() {
 }
 
 function resetAttendanceStart_() {
+  return resetOperationStartLocked_(resetAttendanceStart_Unlocked_);
+}
+
+function resetAttendanceStart_Unlocked_() {
   const running = resetOperationRead_();
   if (running && running.status === 'running') return resetOperationPending_(running, 'Đang có một lượt RESET khác chạy.');
 
-  const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
-  const destination = classListUnique_(root.getFoldersByName('03-DiemDanh'), '03-DiemDanh');
-  const rosterFolder = classListUnique_(root.getFoldersByName('01-DanhSach'), '01-DanhSach');
-  const templates = classListUnique_(root.getFoldersByName('00-Mau'), '00-Mau');
-  const templateFile = classListUnique_(templates.getFilesByName('02 - Diem Danh'), '02 - Diem Danh');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
+  const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.attendance), appConfig_().folders.attendance);
+  const rosterFolder = classListUnique_(root.getFoldersByName(appConfig_().folders.rosters), appConfig_().folders.rosters);
+  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
+  const templateFile = classListUnique_(templates.getFilesByName(appConfig_().templates.attendance), appConfig_().templates.attendance);
   const infoFile = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-  if (infoFile.getId() !== '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c') throw new Error('INFO không trùng tệp đã xác minh.');
+  if (infoFile.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (templateFile.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu 02 - Diem Danh phải là Google Trang tính.');
 
   const infoBook = SpreadsheetApp.openById(infoFile.getId());
@@ -401,7 +409,9 @@ function resetOperationWorker_() {
 function resetOperationTrashStep_(state) {
   state.oldFileIds.forEach(function(id) {
     if (state.trashedFileIds.indexOf(id) >= 0) return;
-    DriveApp.getFileById(id).setTrashed(true);
+    resetDriveAction_('Chuyển tệp cũ vào thùng rác', id, function() {
+      DriveApp.getFileById(id).setTrashed(true);
+    });
     state.trashedFileIds.push(id);
     resetOperationWrite_(state);
   });
@@ -409,10 +419,21 @@ function resetOperationTrashStep_(state) {
   resetOperationWrite_(state);
 }
 
+function resetDriveAction_(action, target, callback) {
+  try { return callback(); }
+  catch (error) {
+    const detail = error && error.message ? error.message : String(error);
+    throw new Error(action + ' [' + target + ']: ' + detail +
+      '\nHãy dùng tài khoản có quyền sửa thư mục đích, quyền sao chép mẫu và quyền chuyển tệp cũ vào thùng rác. Nếu tệp thuộc tài khoản khác, cần chủ sở hữu cấp quyền hoặc tự chuyển tệp đó ra khỏi thư mục RESET.');
+  }
+}
+
 function resetOperationCreateStep_(state) {
   // Nếu lần chạy trước bị cắt giữa chừng, bỏ bản sao dở và tạo lại nguyên tệp đó.
   if (state.currentFileId) {
-    DriveApp.getFileById(state.currentFileId).setTrashed(true);
+    resetDriveAction_('Dọn bản sao chưa hoàn tất', state.currentFileId, function() {
+      DriveApp.getFileById(state.currentFileId).setTrashed(true);
+    });
     state.currentFileId = '';
     resetOperationWrite_(state);
   }
@@ -421,6 +442,7 @@ function resetOperationCreateStep_(state) {
     state.phase = 'done';
     state.completed = state.total;
     state.message = 'Đã chuyển ' + state.trashedFileIds.length + ' tệp cũ vào thùng rác và tạo ' + state.total + ' tệp mới.';
+    if (state.warnings && state.warnings.length) state.message += '\nCẢNH BÁO: Phát hiện mã môn học trùng (đã tạo sheet riêng):\n' + state.warnings.join('\n');
     resetOperationWrite_(state);
     resetOperationCleanupTriggers_();
     return;
@@ -586,14 +608,18 @@ function curriculaFileFor_(folder, classId, profession) {
 }
 
 function resetCurriculaStart_() {
+  return resetOperationStartLocked_(resetCurriculaStart_Unlocked_);
+}
+
+function resetCurriculaStart_Unlocked_() {
   const running = resetOperationRead_();
   if (running && running.status === 'running') return resetOperationPending_(running, 'Đang có một lượt RESET khác chạy.');
-  const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
-  const destination = classListUnique_(root.getFoldersByName('02-ChuongTrinhDaoTao'), '02-ChuongTrinhDaoTao');
-  const templates = classListUnique_(root.getFoldersByName('00-Mau'), '00-Mau');
-  const template = classListUnique_(templates.getFilesByName('06 - Chuong Trinh Dao Tao'), '06 - Chuong Trinh Dao Tao');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
+  const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.curricula), appConfig_().folders.curricula);
+  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
+  const template = classListUnique_(templates.getFilesByName(appConfig_().templates.curricula), appConfig_().templates.curricula);
   const info = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-  if (info.getId() !== '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c') throw new Error('INFO không trùng tệp đã xác minh.');
+  if (info.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (template.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu phải là Google Trang tính.');
   const infoSheet = SpreadsheetApp.openById(info.getId()).getSheetByName('INFO');
   if (!infoSheet) throw new Error('Không có trang INFO.');
@@ -643,10 +669,10 @@ function resetPhotos_() {
   try {
     const state = resetOperationRead_();
     if (state && state.status === 'running') throw new Error('Đang có lượt RESET chạy. Vui lòng chờ hoàn tất.');
-    const root = DriveApp.getFolderById('1EOALbxDCANzPrj8jENYqF2blTSoFVDSl');
-    const destination = classListUnique_(root.getFoldersByName('07-HinhAnh'), '07-HinhAnh');
+    const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
+    const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.photos), appConfig_().folders.photos);
     const info = classListUnique_(root.getFilesByName('INFO'), 'INFO');
-    if (info.getId() !== '13gP_bHOIGDKe9XoZRvmZhexHtHjUO812OiNHpBYss_c') throw new Error('INFO không trùng tệp đã xác minh.');
+    if (info.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
     const sheet = SpreadsheetApp.openById(info.getId()).getSheetByName('INFO');
     if (!sheet) throw new Error('Không có trang INFO.');
     const classes = classListReadRows_(sheet.getDataRange().getDisplayValues(), []);
@@ -698,7 +724,7 @@ function settingsAssertFileInRoot_(fileOrId) {
 function settingsReadRoster_(className) {
   const clean = String(className || '').trim();
   if (!clean) throw new Error('Vui lòng chọn lớp.');
-  const file = webClassFile_('01-DanhSach', clean, 'danh sách lớp ' + clean);
+  const file = webClassFile_(appConfig_().folders.rosters, clean, 'danh sách lớp ' + clean);
   const book = SpreadsheetApp.openById(file.getId());
   const source = classRosterSource_(book, ['STT', 'HoVaTen', 'LinkAnh'], clean);
   return {file: file, sheet: source.sheet, values: source.values, columns: source.columns, className: clean};
@@ -721,7 +747,7 @@ function settingsPhotoStudent_(data, payload) {
 
 function settingsPhotoFolder_(className, create) {
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
-  const imageRoot = classListUnique_(root.getFoldersByName('07-HinhAnh'), '07-HinhAnh');
+  const imageRoot = classListUnique_(root.getFoldersByName(appConfig_().folders.photos), appConfig_().folders.photos);
   const folders = imageRoot.getFoldersByName(className);
   if (!folders.hasNext()) return create ? imageRoot.createFolder(className) : null;
   const folder = folders.next();
@@ -947,5 +973,16 @@ function saveImportLinks(payload) {
         ' Hãy chọn lại lớp để kiểm tra dữ liệu mới nhất trước khi lưu lại. Chi tiết: ' + String(error && error.message || error).slice(0, 240));
     }
     return {department: p.department.trim(), className: p.className.trim(), links: saved};
+  } finally { lock.releaseLock(); }
+}
+
+// Serialize preflight and state creation against other starts and the worker.
+function resetOperationStartLocked_(start) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Đang có một lượt RESET hoặc thao tác khác đang chuẩn bị/chạy. Vui lòng thử lại sau.');
+  try {
+    const running = resetOperationRead_();
+    if (running && running.status === 'running') return resetOperationPending_(running, 'Đang có một lượt RESET khác chạy.');
+    return start();
   } finally { lock.releaseLock(); }
 }

@@ -1,5 +1,0 @@
-import {pathToFileURL} from 'node:url';
-const {initAuth}=await import(pathToFileURL('C:/Users/OneBee/AppData/Roaming/npm/node_modules/@google/clasp/build/src/auth/auth.js'));const {credentials}=await initAuth({userKey:'default'});
-const root='1EOALbxDCANzPrj8jENYqF2blTSoFVDSl';
-async function list(id){return (await credentials.request({url:'https://www.googleapis.com/drive/v3/files',params:{q:`'${id}' in parents and trashed=false`,fields:'files(id,name,mimeType)',pageSize:1000}})).data.files;}
-const folders=await list(root);for(const name of ['01-DanhSach','04-BangDiem']){const f=folders.find(f=>f.name===name);if(!f)throw Error(name);const files=await list(f.id);console.log(JSON.stringify({folder:name,files}));if(name==='04-BangDiem'&&files.length){const b=(await credentials.request({url:`https://sheets.googleapis.com/v4/spreadsheets/${files[0].id}`,params:{fields:'sheets(properties,merges)'}})).data;console.log(JSON.stringify(b));const title=b.sheets[0].properties.title;console.log(JSON.stringify((await credentials.request({url:`https://sheets.googleapis.com/v4/spreadsheets/${files[0].id}/values/${encodeURIComponent("'"+title+"'!A13:D16")}`})).data));}}

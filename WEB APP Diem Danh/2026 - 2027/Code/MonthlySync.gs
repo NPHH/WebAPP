@@ -35,8 +35,8 @@ function syncAttendanceToMonthlyImport(payload) {
     }
     if (targetFile.isTrashed()) throw new Error('File tháng đã ở trong thùng rác. Không thay đổi dữ liệu.');
     if (targetFile.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Link tháng phải là tệp Google Trang tính.');
-    const sourceFile = webClassFile_('03-DiemDanh', className, 'điểm danh ' + className);
-    const rosterFile = webClassFile_('01-DanhSach', className, 'danh sách ' + className);
+    const sourceFile = webClassFile_(appConfig_().folders.attendance, className, 'điểm danh ' + className);
+    const rosterFile = webClassFile_(appConfig_().folders.rosters, className, 'danh sách ' + className);
     if ([sourceFile.getId(), rosterFile.getId(), WEB_APP_INFO_ID_].includes(targetId)) throw new Error('Link tháng không được trỏ vào INFO, danh sách hoặc tệp điểm danh nguồn.');
     const sourceBook = SpreadsheetApp.openById(sourceFile.getId());
     const sourceSheet = sourceBook.getSheetByName('T' + month);
