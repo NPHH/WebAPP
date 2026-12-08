@@ -232,6 +232,28 @@ function syncClassPickerTrigger(select) {
     : trigger.textContent);
 }
 
+function ensureAttendanceTeacherInput() {
+  let input=document.getElementById('attendanceTeacherCustom');if(input)return input;
+  const select=document.getElementById('teacherSelect'),wrap=select.closest('.select-wrap');
+  input=document.createElement('input');input.id='attendanceTeacherCustom';input.className='attendance-custom-person';input.placeholder='Nhập họ và tên';input.setAttribute('aria-label','Họ và tên');input.maxLength=150;input.hidden=true;wrap.after(input);
+  const status=document.createElement('span');status.className='custom-teacher-status';status.setAttribute('role','status');input.after(status);
+  input.oninput=function(){select.value='';status.textContent='';};
+  input.onchange=function(){
+    const name=input.value.trim().replace(/\s+/g,' ');if(!name)return;
+    if(name.length>150||/^[=]/.test(name)){status.textContent='Họ và tên không hợp lệ.';return;}
+    const className=document.getElementById('classSelect').value;
+    input.disabled=true;status.textContent='Đang lưu tên…';
+    google.script.run.withSuccessHandler(function(result){input.disabled=false;
+      if(document.getElementById('classSelect').value!==className)return;
+      if(!Array.from(select.options).some(function(o){return o.value===result.name;}))select.add(new Option(result.name,result.name),select.options[select.options.length-1]);
+      select.value=result.name;input.value=result.name;status.textContent='';
+      const trigger=document.querySelector('[data-class-picker-for="teacherSelect"]');if(trigger)trigger.textContent='Khác';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }).withFailureHandler(function(error){input.disabled=false;status.textContent=getErrorMessage(error);}).saveAttendanceTeacherName(className,name);
+  };
+  input.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();input.blur();}};return input;
+}
+
 function sentenceCasePickerLabel(value) {
   const lower = String(value || '').trim().toLocaleLowerCase('vi');
   const first = Array.from(lower)[0] || '';
@@ -266,6 +288,13 @@ function openClassPicker(selectId) {
       ? sentenceCasePickerLabel(option.textContent)
       : option.textContent;
     button.addEventListener('click', function() {
+      if (selectId === 'teacherSelect' && option.value === '__other_teacher__') {
+        select.value='';
+        const custom=ensureAttendanceTeacherInput();custom.value='';custom.hidden=false;custom.disabled=false;
+        syncClassPickerTrigger(select);const trigger=document.querySelector('[data-class-picker-for="teacherSelect"]');if(trigger)trigger.textContent='Khác';closeClassPicker();custom.focus();
+        return;
+      }
+      if(selectId==='teacherSelect'){const custom=document.getElementById('attendanceTeacherCustom');if(custom)custom.hidden=true;}
       const changed = select.value !== option.value;
       select.value = option.value;
       syncClassPickerTrigger(select);
@@ -558,8 +587,13 @@ function applyClassTeachers(className, teachers) {
   const list = Array.isArray(teachers) ? teachers.filter(Boolean) : [];
   const teacherSelect = document.getElementById('teacherSelect');
   const selectedTeacher = teacherSelect.value || readUiPreference(STORAGE_DEFAULT_TEACHER);
+  const custom=document.getElementById('attendanceTeacherCustom');if(custom)custom.hidden=true;
   fillSelect('teacherSelect', list, list.length ? 'Chọn giáo viên' : 'Chưa có giáo viên');
+  if (selectedTeacher && !Array.from(teacherSelect.options).some(function(o){return o.value===selectedTeacher;})) teacherSelect.add(new Option(selectedTeacher,selectedTeacher));
+  teacherSelect.add(new Option('Khác', '__other_teacher__'));
+  teacherSelect.disabled = false;
   restoreSelectValue('teacherSelect', selectedTeacher);
+  syncClassPickerTrigger(teacherSelect);
   try {
     writeUiPreference(STORAGE_TEACHERS_PREFIX + className, JSON.stringify(list));
   } catch (error) {
@@ -1434,6 +1468,7 @@ function setupSettingsNavigation() {
   document.getElementById('cancelAvatarDelete').addEventListener('click', closeAvatarDeleteConfirmation);
   document.getElementById('exportClassSelect').addEventListener('change', updateExportActions);
   document.getElementById('exportReportSelect').addEventListener('change', updateExportActions);
+  document.getElementById('exportEligibilitySubject').addEventListener('change', updateExportActions);
   document.getElementById('exportDownloadButton').addEventListener('click', downloadStatisticsExport);
   document.getElementById('exportOpenSourceButton').addEventListener('click', openStatisticsSourceFromSettings);
   document.getElementById('avatarDeleteOverlay').addEventListener('click', function(event) {
@@ -1452,18 +1487,27 @@ function prepareExportPanel() {
   updateExportActions();
 }
 
+let eligibilityExportClass='',eligibilityExportRequest=0;
+function loadEligibilityExportSubjects(className){
+  const token=++eligibilityExportRequest,select=document.getElementById('exportEligibilitySubject');
+  eligibilityExportClass=className;select.disabled=true;select.replaceChildren(new Option('Đang tải môn đã lưu…',''));
+  google.script.run.withSuccessHandler(function(result){if(token!==eligibilityExportRequest)return;select.replaceChildren(new Option('Chọn môn đã lưu',''));result.subjects.forEach(function(s){select.add(new Option(s.label,s.subjectId));});select.disabled=false;updateExportActions();if(!result.subjects.length)document.getElementById('exportMessage').textContent='Lớp chưa có danh sách điều kiện dự thi đã lưu.';}).withFailureHandler(function(error){if(token!==eligibilityExportRequest)return;select.replaceChildren(new Option('Không tải được môn',''));document.getElementById('exportMessage').textContent='Không tải được môn. '+getErrorMessage(error);}).getEligibilityExportSubjects(className);
+}
 function updateExportActions() {
   const className = document.getElementById('exportClassSelect').value;
   const report = document.getElementById('exportReportSelect'), category = report.value;
   report.disabled = !className;
-  const active = !!className && (category === 'statistics-class' || category === 'statistics-month' || category === 'grades');
+  const eligibility=category==='eligibility',subjectSelect=document.getElementById('exportEligibilitySubject');
+  document.getElementById('exportEligibilitySubjectField').hidden=!eligibility;
+  if(eligibility&&className&&eligibilityExportClass!==className)loadEligibilityExportSubjects(className);
+  const active = !!className && (category === 'statistics-class' || category === 'statistics-month' || category === 'grades' || (eligibility&&!!subjectSelect.value&&!subjectSelect.disabled));
   document.getElementById('exportDownloadButton').disabled = !active;
   document.getElementById('exportOpenSourceButton').disabled = !active;
   const message = document.getElementById('exportMessage');
-  const filename = className + (category === 'grades' ? ' - Bang Diem' : ' - Diem Danh - ' + (category === 'statistics-month' ? 'Thang' : 'Lop')) + '.xlsx';
+  const filename = className + (eligibility ? ' - Du Dieu Kien Du Thi - '+subjectSelect.value : category === 'grades' ? ' - Bang Diem' : ' - Diem Danh - ' + (category === 'statistics-month' ? 'Thang' : 'Lop')) + '.xlsx';
   document.getElementById('exportFilename').textContent = active ? filename : 'Chưa chọn tệp';
-  document.getElementById('exportSourceHint').textContent = active ? (category === 'grades' ? '05-BangDiem/' : category === 'statistics-month' ? '03-DiemDanh/' : '04-ThongKe/') + className : 'Chọn lớp và loại dữ liệu.';
-  document.getElementById('exportScopeHint').textContent = active ? (category === 'grades' ? 'Toàn bộ các sheet môn học trong tệp bảng điểm của lớp.' : category === 'statistics-month' ? 'Toàn bộ các sheet tháng trong tệp lớp. Không cần chọn tháng.' : 'Toàn bộ bảng thống kê của lớp.') : 'Tệp Excel (.xlsx) giữ định dạng của tệp nguồn.';
+  document.getElementById('exportSourceHint').textContent = active ? (eligibility ? '08-DieuKienDuThi/' : category === 'grades' ? '05-BangDiem/' : category === 'statistics-month' ? '03-DiemDanh/' : '04-ThongKe/') + className : 'Chọn lớp và loại dữ liệu.';
+  document.getElementById('exportScopeHint').textContent = active ? (eligibility ? 'Toàn bộ 4 sheet: đủ điều kiện, không đủ điều kiện, dự thi lần 1 và dự thi lần 2.' : category === 'grades' ? 'Toàn bộ các sheet môn học trong tệp bảng điểm của lớp.' : category === 'statistics-month' ? 'Toàn bộ các sheet tháng trong tệp lớp. Không cần chọn tháng.' : 'Toàn bộ bảng thống kê của lớp.') : 'Tệp Excel (.xlsx) giữ định dạng của tệp nguồn.';
   message.textContent = active ? 'Sẵn sàng tải tệp Excel.' :
     className ? 'Chọn loại dữ liệu cần tải.' : 'Chọn lớp và danh mục để tiếp tục.';
   message.className = 'import-message';
@@ -1472,7 +1516,8 @@ function updateExportActions() {
 function downloadStatisticsExport() {
   const className = document.getElementById('exportClassSelect').value;
   const category = document.getElementById('exportReportSelect').value;
-  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades')) return;
+  if(category==='eligibility'&&!document.getElementById('exportEligibilitySubject').value)return;
+  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades' && category !== 'eligibility')) return;
   const button = document.getElementById('exportDownloadButton'), message = document.getElementById('exportMessage');
   button.disabled = true;
   message.textContent = 'Đang tạo tệp Excel…';
@@ -1491,13 +1536,14 @@ function downloadStatisticsExport() {
     button.disabled = false;
     message.textContent = 'Không tải được tệp. ' + getErrorMessage(error);
     message.className = 'import-message error';
-  }).downloadStatisticsWorkbook({className:className, category:category});
+  }).downloadStatisticsWorkbook({className:className, category:category,subjectId:category==='eligibility'?document.getElementById('exportEligibilitySubject').value:''});
 }
 
 function openStatisticsSourceFromSettings() {
   const className = document.getElementById('exportClassSelect').value;
   const category = document.getElementById('exportReportSelect').value;
-  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades')) return;
+  if(category==='eligibility'&&!document.getElementById('exportEligibilitySubject').value)return;
+  if (!className || (category !== 'statistics-class' && category !== 'statistics-month' && category !== 'grades' && category !== 'eligibility')) return;
   const popup = window.open('about:blank', '_blank');
   const button = document.getElementById('exportOpenSourceButton'), message = document.getElementById('exportMessage');
   button.disabled = true; message.textContent = 'Đang mở tệp nguồn…';
@@ -1518,7 +1564,7 @@ function openStatisticsSourceFromSettings() {
     if (popup) popup.close();
     message.textContent = 'Không mở được tệp nguồn. ' + getErrorMessage(error);
     message.className = 'import-message error';
-  }).getStatisticsSourceUrl({className:className, category:category});
+  }).getStatisticsSourceUrl({className:className, category:category,subjectId:category==='eligibility'?document.getElementById('exportEligibilitySubject').value:''});
 }
 
 /* Link cấu hình theo khoa/lớp; số thứ tự yêu cầu chặn callback của lựa chọn cũ. */

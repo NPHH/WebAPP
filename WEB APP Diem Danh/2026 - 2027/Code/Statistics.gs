@@ -389,6 +389,7 @@ function getMonthlyStatisticsDashboard(payload) {
 }
 
 function statisticsExportSource_(payload, className) {
+  if((payload||{}).category==='eligibility')return eligibilityExportSource_(className,payload.subjectId);
   const category = (payload || {}).category, monthly = category === 'statistics-month', grades = category === 'grades';
   const folder = grades ? appConfig_().folders.grades : monthly ? appConfig_().folders.attendance : appConfig_().folders.statistics;
   const file = webClassFile_(folder, className, (grades ? 'bảng điểm ' : monthly ? 'điểm danh ' : 'thống kê lớp ') + className);
@@ -400,7 +401,7 @@ function getStatisticsSourceUrl(payload) {
   if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để mở tệp nguồn.');
   const source = statisticsExportSource_(p, className), file = source.file;
   let gid = source.gid;
-  if (!source.monthly && p.subjectId != null && String(p.subjectId).trim()) {
+  if (!source.eligibility && !source.monthly && p.subjectId != null && String(p.subjectId).trim()) {
     const subjectId = String(p.subjectId).trim();
     if (subjectId.length > 100) throw new Error('Môn học đã chọn không hợp lệ.');
     const sheet = SpreadsheetApp.openById(file.getId()).getSheetByName(subjectId);
@@ -416,7 +417,7 @@ function downloadStatisticsWorkbook(payload) {
   const p = payload || {}, className = String(p.className || '').trim();
   if (!className || className.length > 100) throw new Error('Vui lòng chọn lớp để tải tệp Excel.');
   const source = statisticsExportSource_(p, className), file = source.file, monthly = source.monthly;
-  const filename = className + (source.grades ? ' - Bang Diem' : ' - Diem Danh - ' + (monthly ? 'Thang' : 'Lop')) + '.xlsx';
+  const filename = source.filename || className + (source.grades ? ' - Bang Diem' : ' - Diem Danh - ' + (monthly ? 'Thang' : 'Lop')) + '.xlsx';
   const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const url = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(file.getId()) + '/export?format=xlsx';
   const response = UrlFetchApp.fetch(url, {headers:{Authorization:'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions:true});
