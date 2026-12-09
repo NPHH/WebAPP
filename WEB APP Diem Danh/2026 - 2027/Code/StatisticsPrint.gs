@@ -50,11 +50,10 @@ function statisticsPrintModel_(data, settings) {
   const monthly = data.periodType === 'month', subject = data.subject || {}, summary = data.summary || {};
   const number = function(value) { return value == null ? '—' : value; };
   const hours = function(value) { return number(value) + ' giờ'; };
-  const now = new Date(), startYear = now.getFullYear() - (now.getMonth() < 7 ? 1 : 0);
   const rows = [], add = function(values) { rows.push(values.concat(Array(8 - values.length).fill(''))); };
   add([monthly ? 'SỔ THEO DÕI CHUYÊN CẦN THEO THÁNG ' + data.month : 'SỔ THEO DÕI ĐIỂM DANH CHI TIẾT THEO GIỜ HỌC']);
   if (!monthly) add(['MÔN HỌC: ' + subject.name]);
-  add(['Lớp: ' + data.className + '     Nghề: ' + (data.profession || '—') + '     Năm học: ' + startYear + ' – ' + (startYear + 1)]);
+  add(['Lớp: ' + data.className + '     Nghề: ' + (data.profession || '—')]);
   if (!monthly) add(['Số giờ: ' + hours(subject.totalHours) + ' - Số giờ lý thuyết: ' + hours(subject.theoryHours) + ' - Số giờ thực hành: ' + hours(subject.practiceHours) + ' - Thi: ' + hours(subject.examHours)]);
   add([]);
   const headerRow = rows.length + 1;
@@ -167,7 +166,7 @@ function statisticsPrintXlsx_(model,filename) {
       return '<c r="'+address+'" s="'+style+'"'+(typeof value==='number'?' t="n"><v>'+value+'</v>':' t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is>')+'</c>';
     }).join('')+'</row>';
   }).join('');
-  const worksheet = '<worksheet xmlns="'+ns+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>'+[5,15,28,13,12,13,12,16].map(function(width,index) { return '<col min="'+(index+1)+'" max="'+(index+1)+'" width="'+width+'" customWidth="1"/>'; }).join('')+'</cols><sheetData>'+body+'</sheetData><mergeCells count="'+model.merges.length+'">'+model.merges.map(function(ref) { return '<mergeCell ref="'+ref+'"/>'; }).join('')+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.6692913386" right="0.5118110236" top="0.5905511811" bottom="0.5905511811" header="0" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter><oddHeader></oddHeader><oddFooter>&amp;C&amp;P</oddFooter></headerFooter></worksheet>';
+  const worksheet = '<worksheet xmlns="'+ns+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>'+[5,15,28,13,12,13,12,16].map(function(width,index) { return '<col min="'+(index+1)+'" max="'+(index+1)+'" width="'+width+'" customWidth="1"/>'; }).join('')+'</cols><sheetData>'+body+'</sheetData><mergeCells count="'+model.merges.length+'">'+model.merges.map(function(ref) { return '<mergeCell ref="'+ref+'"/>'; }).join('')+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.6692913386" right="0.5118110236" top="0.5905511811" bottom="0.5905511811" header="0" footer="0"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter differentFirst="0" differentOddEven="0"><oddHeader></oddHeader><oddFooter></oddFooter><evenHeader></evenHeader><evenFooter></evenFooter><firstHeader></firstHeader><firstFooter></firstFooter></headerFooter></worksheet>';
   const font = function(extra,size) { return '<font><color rgb="FF000000"/>'+extra+'<sz val="'+size+'"/><name val="Times New Roman"/></font>'; };
   const xf = function(fontId,border,numFmt,align,fill) { return '<xf numFmtId="'+numFmt+'" fontId="'+fontId+'" fillId="'+(fill||0)+'" borderId="'+border+'" xfId="0" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>'; };
   const styles = '<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="4">'+font('',14)+font('<b/>',14)+font('<b/>',14)+font('<i/>',14)+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">'+xf(0,0,0,'center')+xf(1,0,0,'center')+xf(2,0,0,'center')+xf(3,0,0,'center')+xf(0,1,0,'center')+xf(1,1,0,'center',2)+xf(0,1,0,'left')+xf(0,1,164,'center')+xf(1,1,164,'center',2)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
@@ -238,11 +237,10 @@ function statisticsPdfHtml_(data) {
     return '<li>' + statisticsPdfEscape_(message) + '</li>';
   }).join('');
 
-  const year = statisticsPdfSchoolYear_(new Date());
   const printTitle = title + ' · ' + subjectName + ' · ' + data.className;
   return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + statisticsPdfEscape_(printTitle) + '</title><style>' +
-    '@page{size:A4 portrait;margin:15mm 13mm 15mm 17mm;@top-left{content:none}@top-center{content:none}@top-right{content:none}@bottom-left{content:none}@bottom-right{content:none}@bottom-center{content:counter(page);font:13pt Times New Roman}}*{box-sizing:border-box}html,body{margin:0;padding:0;color:#000;background:#fff}' +
+    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;color:#000;background:#fff}' +
     'body{font-family:"Times New Roman",serif;font-size:13pt}.report{width:100%;margin:0 auto}.heading{text-align:center;margin:0 0 10mm}' +
     'h1{font-size:13pt;line-height:1.25;margin:0 0 4px;font-weight:700}.subject{font-size:13pt;font-weight:700;margin:4px 0}' +
     '.meta{font-size:13pt;font-weight:700;line-height:1.5;margin:2px 0}.details{display:flex;justify-content:space-between;gap:5mm;flex-wrap:wrap;margin-top:4px}' +
@@ -254,10 +252,10 @@ function statisticsPdfHtml_(data) {
     '.foot{display:flex;justify-content:space-between;gap:8mm;margin-top:5mm;font-size:13pt}.sign>div{display:table-cell;width:50%}.sign{margin-top:25pt;display:table;width:100%;table-layout:fixed;text-align:center;font-size:13pt;min-height:40mm;break-inside:avoid;page-break-inside:avoid}.sign-date{height:30pt;line-height:30pt;margin:0;font-style:italic;font-weight:400}.sign-title{height:30pt;line-height:30pt;margin:0;font-weight:700}' +
     'tbody tr,tfoot tr{height:30pt}tbody td,tfoot td{padding:2px 3px;line-height:1.1}tr{break-inside:avoid;page-break-inside:avoid}thead tr{break-inside:avoid;page-break-inside:avoid}' +
     '@media screen{body{background:#e5e7eb;padding:18px}.report{max-width:210mm;min-height:297mm;padding:15mm 13mm 15mm 17mm;background:#fff;box-shadow:0 2px 14px #0002}}' +
-    '@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.report{width:100%}}' +
+    '@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.report{width:100%;padding:15mm 13mm 15mm 17mm}}' +
     '</style></head><body><main class="report"><header class="heading"><h1>' + statisticsPdfEscape_(title) + '</h1>' +
     (monthly ? '' : '<p class="subject">MÔN HỌC: ' + statisticsPdfEscape_(subjectName) + '</p>') +
-    '<p class="meta">Lớp: ' + statisticsPdfEscape_(data.className || '—') + ' &nbsp; Nghề: ' + statisticsPdfEscape_(data.profession || '—') + ' &nbsp; Năm học: ' + statisticsPdfEscape_(year) + '</p>' +
+    '<p class="meta">Lớp: ' + statisticsPdfEscape_(data.className || '—') + ' &nbsp; Nghề: ' + statisticsPdfEscape_(data.profession || '—') + '</p>' +
     (monthly ? '' : '<p class="meta hours">Số giờ: ' + statisticsPdfEscape_(statisticsPdfNumber_(totalHours, ' giờ')) +
     ' - Số giờ lý thuyết: ' + statisticsPdfEscape_(statisticsPdfNumber_(subject.theoryHours, ' giờ')) +
     ' - Số giờ thực hành: ' + statisticsPdfEscape_(statisticsPdfNumber_(subject.practiceHours, ' giờ')) +

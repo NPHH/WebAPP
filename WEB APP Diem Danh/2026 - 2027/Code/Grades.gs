@@ -174,7 +174,7 @@ function resetGradesStart_Unlocked_() {
     sheets[program.item.ID_LOP] = program.sheet.getName();
     gradesSubjects_(program.sheet, false, program.rows);
   });
-  const template = classListUnique_(folder(appConfig_().folders.templates).getFilesByName(appConfig_().templates.grades), appConfig_().templates.grades);
+  const template = settingsTemplateFile_('grades');
   const base = SpreadsheetApp.openById(template.getId()).getSheetByName('BangDiem');
   if (!base || base.getMaxRows() < 114 || base.getMaxColumns() < 14) throw new Error('Mẫu BangDiem phải có 100 dòng học sinh (13–112) và phần ký tên từ dòng 114.');
   classes.forEach(function(item) {
@@ -415,7 +415,7 @@ function gradesRegionHtml_(sheet, lastRow, theme, layout) {
     }
     body+='</tr>';
   }
-  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+escape(sheet.properties.title)+'</title><style>@page{size:A4 portrait;margin:15mm 10mm 15mm 20mm}*{box-sizing:border-box}body{margin:0;padding:16px;background:white}table{border-collapse:collapse;table-layout:fixed;width:'+width+'px}td{padding:2px 3px;overflow:hidden}tr{break-inside:avoid}@media print{body{padding:0}html{zoom:'+((180 * 96 / 25.4)/Math.max(1,width))+'}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><table aria-label="Vùng sheet A1:N'+lastRow+'"><colgroup>'+cols+'</colgroup><tbody>'+body+'</tbody></table></body></html>';
+  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+escape(sheet.properties.title)+'</title><style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;padding:16px;background:white}table{border-collapse:collapse;table-layout:fixed;width:'+width+'px}td{padding:2px 3px;overflow:hidden}tr{break-inside:avoid}@media print{body{padding:15mm 10mm 15mm 20mm}html{zoom:'+((180 * 96 / 25.4)/Math.max(1,width))+'}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><table aria-label="Vùng sheet A1:N'+lastRow+'"><colgroup>'+cols+'</colgroup><tbody>'+body+'</tbody></table></body></html>';
 }
 
 function getGradePrintDepartments() {

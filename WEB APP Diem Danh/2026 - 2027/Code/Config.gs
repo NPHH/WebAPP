@@ -12,11 +12,13 @@ function appConfig_() {
   return {
     folders: {
       templates: '00-Mau', rosters: '01-DanhSach', curricula: '02-ChuongTrinhDaoTao',
-      attendance: '03-DiemDanh', statistics: '04-ThongKe', grades: '05-BangDiem', photos: '07-HinhAnh'
+      attendance: '03-DiemDanh', statistics: '04-ThongKe', grades: '05-BangDiem',
+      photos: '07-HinhAnh', eligibility: '08-DieuKienDuThi'
     },
     templates: {
       roster: '01 - Danh Sach Lop', attendance: '02 - Diem Danh',
-      curricula: '06 - Chuong Trinh Dao Tao', statistics: '03 – Thong Ke', grades: '04 – Bang Diem'
+      curricula: '06 - Chuong Trinh Dao Tao', statistics: '03 – Thong Ke', grades: '04 – Bang Diem',
+      eligibility: '07 - Du Dieu Kien'
     }
   };
 }

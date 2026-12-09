@@ -82,7 +82,7 @@ function resetStatisticsStart_Unlocked_() {
   const classes = classListReadRows_(infoSheet.getDataRange().getDisplayValues());
   const programs = classes.map(function(item) { return resetStatisticsProgram_(curricula, item); });
   if (statisticsPreparePrograms_(programs)) return 'Đã tạo mã ID môn học, mô đun. Hãy kiểm tra 02 – Chương trình đào tạo rồi thực hiện lại RESET/04 – Xóa thống kê';
-  const template = classListUnique_(folder(appConfig_().folders.templates).getFilesByName(appConfig_().templates.statistics), appConfig_().templates.statistics);
+  const template = settingsTemplateFile_('statistics');
   const base = SpreadsheetApp.openById(template.getId()).getSheetByName('Môn Học');
   if (!base || base.getMaxRows() < 108 || base.getMaxColumns() < 9) throw new Error('Mẫu phải có sheet Môn Học và 100 hàng học sinh từ 9 đến 108.');
   const books = Object.create(null), sheets = Object.create(null);

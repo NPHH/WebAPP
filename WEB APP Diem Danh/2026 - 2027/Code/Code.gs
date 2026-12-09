@@ -30,6 +30,18 @@ function classListUnique_(iterator, label) {
   return item;
 }
 
+// Mọi mẫu đều được lấy theo tên cấu hình trong 00-Mau của năm học hiện hành.
+function settingsTemplateFile_(templateKey) {
+  const config = appConfig_(), name = config.templates[templateKey];
+  if (!name) throw new Error('Chưa cấu hình mẫu ' + templateKey + ' trong Config.gs.');
+  const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
+  const folder = classListUnique_(root.getFoldersByName(config.folders.templates), config.folders.templates);
+  const file = classListUnique_(folder.getFilesByName(name), 'mẫu ' + name);
+  settingsAssertFileInRoot_(file);
+  if (file.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu ' + name + ' phải là Google Trang tính.');
+  return file;
+}
+
 // INFO có thể chứa danh mục trường/khoa và nhiều dòng liên kết cùng lớp.
 function classListReadRows_(values, requiredFields) {
   requiredFields = requiredFields || ['ID_NGHE', 'ID_NAM'];
@@ -316,8 +328,7 @@ function resetClassListsStart_Unlocked_() {
 
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
   const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.rosters), appConfig_().folders.rosters);
-  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
-  const template = classListUnique_(templates.getFilesByName(appConfig_().templates.roster), appConfig_().templates.roster);
+  const template = settingsTemplateFile_('roster');
   const infoFile = classListUnique_(root.getFilesByName('INFO'), 'INFO');
   if (infoFile.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (template.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu phải là Google Trang tính.');
@@ -352,8 +363,7 @@ function resetAttendanceStart_Unlocked_() {
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
   const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.attendance), appConfig_().folders.attendance);
   const rosterFolder = classListUnique_(root.getFoldersByName(appConfig_().folders.rosters), appConfig_().folders.rosters);
-  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
-  const templateFile = classListUnique_(templates.getFilesByName(appConfig_().templates.attendance), appConfig_().templates.attendance);
+  const templateFile = settingsTemplateFile_('attendance');
   const infoFile = classListUnique_(root.getFilesByName('INFO'), 'INFO');
   if (infoFile.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (templateFile.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu 02 - Diem Danh phải là Google Trang tính.');
@@ -616,8 +626,7 @@ function resetCurriculaStart_Unlocked_() {
   if (running && running.status === 'running') return resetOperationPending_(running, 'Đang có một lượt RESET khác chạy.');
   const root = DriveApp.getFolderById(WEB_APP_ROOT_ID_);
   const destination = classListUnique_(root.getFoldersByName(appConfig_().folders.curricula), appConfig_().folders.curricula);
-  const templates = classListUnique_(root.getFoldersByName(appConfig_().folders.templates), appConfig_().folders.templates);
-  const template = classListUnique_(templates.getFilesByName(appConfig_().templates.curricula), appConfig_().templates.curricula);
+  const template = settingsTemplateFile_('curricula');
   const info = classListUnique_(root.getFilesByName('INFO'), 'INFO');
   if (info.getId() !== WEB_APP_INFO_ID_) throw new Error('INFO không trùng tệp đã xác minh.');
   if (template.getMimeType() !== MimeType.GOOGLE_SHEETS) throw new Error('Mẫu phải là Google Trang tính.');

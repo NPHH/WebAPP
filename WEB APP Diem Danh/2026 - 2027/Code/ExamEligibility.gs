@@ -14,9 +14,9 @@ function eligibilityContext_(className, subjectId) {
   return {data:data, subject:matches[0]};
 }
 function eligibilityFolder_(create) {
-  const root=DriveApp.getFolderById(WEB_APP_ROOT_ID_), found=root.getFoldersByName('08-DieuKienDuThi');
-  if(!found.hasNext()) return create ? root.createFolder('08-DieuKienDuThi') : null;
-  const folder=found.next(); if(found.hasNext()) throw new Error('Trùng thư mục 08-DieuKienDuThi.'); return folder;
+  const name=appConfig_().folders.eligibility,root=DriveApp.getFolderById(WEB_APP_ROOT_ID_),found=root.getFoldersByName(name);
+  if(!found.hasNext()) return create ? root.createFolder(name) : null;
+  const folder=found.next(); if(found.hasNext()) throw new Error('Trùng thư mục '+name+'.'); return folder;
 }
 function eligibilityClassFolder_(className,create) {
   const root=eligibilityFolder_(create);if(!root)return null;
@@ -60,7 +60,7 @@ function saveEligibilityBook(payload) {
     const revision=Utilities.getUuid(), text=JSON.stringify({className:p.className,subjectId:p.subjectId,revision:revision,settings:settings,students:rows,spreadsheetId:workbook.id});
     const file=eligibilityFile_(p.className,p.subjectId,true);settingsAssertFileInRoot_(file);file.setContent(text);
     if(file.getBlob().getDataAsString()!==text)throw new Error('Đọc lại dữ liệu lưu không khớp.');
-    return {saved:true,teachers:teacherNames,revision:revision,spreadsheetId:workbook.id,path:'08-DieuKienDuThi/'+p.className+'/'+eligibilityBaseName_(p.className,p.subjectId)};
+    return {saved:true,teachers:teacherNames,revision:revision,spreadsheetId:workbook.id,path:appConfig_().folders.eligibility+'/'+p.className+'/'+eligibilityBaseName_(p.className,p.subjectId)};
   } finally {lock.releaseLock();}
 }
 function eligibilitySheetName_(subjectId,kind) {
@@ -83,7 +83,7 @@ function eligibilitySaveSheets_(className,subjectId,context,s,students) {
   if(on.length>50||off.length>50)throw new Error('Mỗi danh sách chỉ chứa tối đa 50 học sinh.');
   const folder=eligibilityClassFolder_(className,true), name=eligibilityBaseName_(className,subjectId);
   let file=eligibilityNamedFile_(folder,name), created=false;
-  const template=DriveApp.getFileById('1zUdHJaUi0uygc2MX3mqlhqGyp-csmy8kFq6j7UI9pL4');settingsAssertFileInRoot_(template);
+  const template=settingsTemplateFile_('eligibility');
   const templateBook=SpreadsheetApp.openById(template.getId());
   ['DDK','KDDK','KT1','KT2'].forEach(function(kind){if(!templateBook.getSheetByName(kind))throw new Error('Mẫu thiếu sheet '+kind);});
   if(!file){file=template.makeCopy(name,folder);created=true;}
@@ -123,10 +123,15 @@ function eligibilitySaveSheets_(className,subjectId,context,s,students) {
     put(sheet,'A1',info.school);put(sheet,'A2',String(info.department||'').toLocaleUpperCase('vi'));
     sheet.getRange('A2').setFontSize(12).setFontWeight('bold').setFontLine('underline');
     if(exam){
+      const pendingSecondAttempt=kind==='KT2'&&s.examAttempt!=='2';
       put(sheet,'A5','Lớp: '+className+' ; Nghề: '+info.profession+' ; Năm học: '+year);
-      put(sheet,'A7',title);put(sheet,'E7','Ngày thi: '+examDate);put(sheet,'H7','Phòng: '+s.room);
+      put(sheet,'A7',title);put(sheet,'E7','Ngày thi: '+(pendingSecondAttempt?'':examDate));put(sheet,'H7','Phòng: '+(pendingSecondAttempt?'':s.room));
       footer('A59','Tổng số HS theo danh sách: '+count+' học sinh');
-      footer('A69',s.invigilator1);footer('C69',s.invigilator2);footer('F69',s.teacher);footer('E63',eligibilitySignText_(s));
+      footer('A69',pendingSecondAttempt?'':s.invigilator1);footer('C69',pendingSecondAttempt?'':s.invigilator2);footer('F69',pendingSecondAttempt?'':s.teacher);
+      const dateRow=63+shift;
+      sheet.getRange('E'+dateRow).clearContent();
+      sheet.getRange('F'+dateRow+':I'+dateRow).breakApart().merge().setFontWeight('normal').setFontStyle('italic');
+      footer('F63',pendingSecondAttempt?'':eligibilitySignText_(s));
     } else {
       const ddk=kind==='DDK';
       put(sheet,ddk?'C6':'C5','- '+info.department);
@@ -198,7 +203,7 @@ function exportEligibilityReport(payload) {
     const grid=Sheets.Spreadsheets.get(book.getId(),{ranges:[range],includeGridData:true,fields:'properties(spreadsheetTheme),sheets(properties(sheetId,title),merges,data(startRow,startColumn,rowData(values(formattedValue,effectiveFormat,textFormatRuns)),rowMetadata(pixelSize,hiddenByUser,hiddenByFilter),columnMetadata(pixelSize,hiddenByUser,hiddenByFilter)))'});
     const meta=grid.sheets[0].data[0].rowMetadata||(grid.sheets[0].data[0].rowMetadata=[]);
     rows.forEach(function(row){meta[row-1]=Object.assign({},meta[row-1],{pixelSize:height});});
-    return {html:eligibilityRegionHtml_(grid.sheets[0],last,grid.properties.spreadsheetTheme,columns),studentRows:rows,kind:p.kind};
+    return {html:eligibilityRegionHtml_(grid.sheets[0],last,grid.properties.spreadsheetTheme,columns),studentRows:rows,kind:p.kind,printLayout:eligibilityPrintLayout_(p.kind)};
   }
   // Keep every tab and its formatting in the workbook named ID_LOP – ID_MH.
   const copy=source.makeCopy('Bản xuất '+name,folder);
@@ -207,13 +212,17 @@ function exportEligibilityReport(payload) {
     ['DDK','KDDK','KT1','KT2'].forEach(function(kind){const sheet=book.getSheetByName(eligibilitySheetName_(p.subjectId,kind));if(sheet)eligibilityPrintRows_(sheet,kind).forEach(function(row){sheet.setRowHeightsForced(row,1,height);});});
     SpreadsheetApp.flush();
     const mime=p.format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
-    const url='https://docs.google.com/spreadsheets/d/'+book.getId()+'/export?format='+p.format+(p.format==='pdf'?'&size=A4&portrait=true&fitw=true&gridlines=false&sheetnames=false&top_margin=0.59&bottom_margin=0.59&left_margin=0.79&right_margin=0.39':'');
+    const url='https://docs.google.com/spreadsheets/d/'+book.getId()+'/export?format='+p.format+(p.format==='pdf'?'&size=A4&portrait=true&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=false&fzr=false&top_margin=0.59&bottom_margin=0.59&left_margin=0.79&right_margin=0.39':'');
     const response=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
     if(response.getResponseCode()!==200||response.getBlob().getContentType().indexOf(mime)<0)throw new Error('Không xuất được bản in từ Sheet.');
     return {base64:Utilities.base64Encode(response.getContent()),mimeType:mime,filename:name+'.'+p.format};
   } finally {copy.setTrashed(true);}
 }
 
+// Millimetres read independently from each tab of 00-Mau/07 - Du Dieu Kien.xlsx.
+function eligibilityPrintLayout_(kind) {
+  return {width:210,height:297,top:15,bottom:kind==='DDK'||kind==='KDDK'?20:10,left:kind==='DDK'?20:15,right:kind==='DDK'?10:5};
+}
 function eligibilityRegionHtml_(sheet, lastRow, theme, columnCount) {
   const escape = function(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   const themeColors = Object.create(null); ((theme || {}).themeColors || []).forEach(function(item) { themeColors[item.colorType] = item.color && item.color.rgbColor; });
@@ -255,7 +264,7 @@ function eligibilityRegionHtml_(sheet, lastRow, theme, columnCount) {
     }
     body+='</tr>';
   }
-  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+escape(sheet.properties.title)+'</title><style>@page{size:A4 portrait;margin:15mm 10mm 15mm 20mm}*{box-sizing:border-box}body{margin:0;padding:16px;background:white}table{border-collapse:collapse;table-layout:fixed;width:'+width+'px}td{padding:2px 3px;overflow:hidden}tr{break-inside:avoid}@media print{body{padding:0}html{zoom:'+((180 * 96 / 25.4)/Math.max(1,width))+'}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><table aria-label="Vùng sheet A1:'+lastRow+'"><colgroup>'+cols+'</colgroup><tbody>'+body+'</tbody></table></body></html>';
+  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+escape(sheet.properties.title)+'</title><style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;padding:16px;background:white}table{border-collapse:collapse;table-layout:fixed;width:'+width+'px}td{padding:2px 3px;overflow:hidden}tr{break-inside:avoid}@media print{body{padding:15mm 10mm 15mm 20mm}html{zoom:'+((180 * 96 / 25.4)/Math.max(1,width))+'}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><table aria-label="Vùng sheet A1:'+lastRow+'"><colgroup>'+cols+'</colgroup><tbody>'+body+'</tbody></table></body></html>';
 }
 
 // Called under saveEligibilityBook's script lock. Only column B is appended.
@@ -303,7 +312,7 @@ function getEligibilityExportSubjects(className){
   webInfoClass_(className);
   const folder=eligibilityClassFolder_(className,false),subjects=[],prefix=className+' – ';
   if(folder){const files=folder.getFiles();while(files.hasNext()){const file=files.next(),name=file.getName();if(file.getMimeType()===MimeType.GOOGLE_SHEETS&&name.indexOf(prefix)===0&&name.length>prefix.length){subjects.push({subjectId:name.slice(prefix.length),label:name.slice(prefix.length)});}}}
-  subjects.sort(function(a,b){return a.subjectId.localeCompare(b.subjectId,'vi');});return {subjects:subjects};
+  subjects.sort(function(a,b){return a.subjectId.localeCompare(b.subjectId,'vi');});return {subjects:subjects,folderName:appConfig_().folders.eligibility};
 }
 function eligibilityExportSource_(className,subjectId){
   webInfoClass_(className);subjectId=String(subjectId||'').trim();
