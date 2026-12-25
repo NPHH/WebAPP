@@ -169,6 +169,67 @@ function eligibilityPrintRows_(sheet,kind) {
   const count=eligibilitySheetCount_(sheet,first);
   return count?sheet.getRange(first,2,count,2).getDisplayValues().reduce(function(rows,r,i){if(r.some(function(v){return String(v).trim();}))rows.push(first+i);return rows;},[]):[];
 }
+function eligibilityExcelRowHeightMap_(book,templateBook,subjectId,requestedPx,useRequested) {
+  const map={};
+  ['DDK','KDDK','KT1','KT2'].forEach(function(kind){
+    const sheet=book.getSheetByName(eligibilitySheetName_(subjectId,kind));
+    if(!sheet)throw new Error('Tệp xuất thiếu sheet '+eligibilitySheetName_(subjectId,kind));
+    const templateSheet=templateBook.getSheetByName(kind);
+    if(!templateSheet)throw new Error('Mẫu thiếu sheet '+kind);
+    const rows=eligibilityPrintRows_(sheet,kind);
+    if(!rows.length)return;
+    map[sheet.getName()]={};
+    rows.forEach(function(row){
+      const pixelHeight=useRequested?requestedPx:templateSheet.getRowHeight(row);
+      map[sheet.getName()][row]=Math.max(1,Math.round(pixelHeight*72/96));
+    });
+  });
+  return map;
+}
+function eligibilitySetXlsxRowHeights_(xlsxBlob,rowHeightMap) {
+  const files=Utilities.unzip(xlsxBlob.setContentType('application/zip')), byName={};
+  files.forEach(function(file){byName[file.getName()]=file;});
+  const workbookFile=byName['xl/workbook.xml'], relationsFile=byName['xl/_rels/workbook.xml.rels'];
+  if(!workbookFile||!relationsFile)throw new Error('Tệp Excel thiếu cấu trúc workbook cần thiết.');
+  const mainNs=XmlService.getNamespace('http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+  const officeRelNs=XmlService.getNamespace('http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+  const packageRelNs=XmlService.getNamespace('http://schemas.openxmlformats.org/package/2006/relationships');
+  const workbook=XmlService.parse(workbookFile.getDataAsString()),relations=XmlService.parse(relationsFile.getDataAsString());
+  const relById={};
+  relations.getRootElement().getChildren('Relationship',packageRelNs).forEach(function(rel){
+    const id=rel.getAttribute('Id'),target=rel.getAttribute('Target');
+    if(id&&target)relById[id.getValue()]=target.getValue();
+  });
+  function normalizeTarget(target) {
+    const parts=(target.charAt(0)==='/'?target.slice(1):'xl/'+target).split('/'),out=[];
+    parts.forEach(function(part){if(part==='..')out.pop();else if(part&&part!=='.')out.push(part);});
+    return out.join('/');
+  }
+  function setAttribute(tag,name,value) {
+    const attr=new RegExp('\\s'+name+'="[^"]*"');
+    if(attr.test(tag))return tag.replace(attr,' '+name+'="'+value+'"');
+    return tag.replace(/\/?>$/,' '+name+'="'+value+'"$&');
+  }
+  const sheets=workbook.getRootElement().getChild('sheets',mainNs);
+  if(!sheets)throw new Error('Tệp Excel thiếu danh sách sheet.');
+  Object.keys(rowHeightMap).forEach(function(sheetName){
+    const node=sheets.getChildren('sheet',mainNs).find(function(item){const name=item.getAttribute('name');return name&&name.getValue()===sheetName;});
+    const relId=node&&node.getAttribute('id',officeRelNs),target=relId&&relById[relId.getValue()];
+    const path=target&&normalizeTarget(target),file=path&&byName[path];
+    if(!file)throw new Error('Không tìm được sheet Excel '+sheetName+'.');
+    const heights=rowHeightMap[sheetName],expected=Object.keys(heights),found={};
+    const xml=file.getDataAsString().replace(/<row\b[^>]*>/g,function(tag){
+      const rowMatch=tag.match(/(?:^|\s)r="(\d+)"/);
+      if(!rowMatch||heights[rowMatch[1]]==null)return tag;
+      const row=rowMatch[1],height=heights[row];found[row]=true;
+      return setAttribute(setAttribute(tag,'ht',height),'customHeight','1');
+    });
+    const missing=expected.filter(function(row){return !found[row];});
+    if(missing.length)throw new Error('Không đặt được chiều cao Excel cho '+sheetName+' dòng '+missing.join(', ')+'.');
+    file.setDataFromString(xml);
+  });
+  return Utilities.zip(files,xlsxBlob.getName()||'export.xlsx').setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
 function saveEligibilityRowHeight(payload) {
   const p=payload||{}, height=Number(p.rowHeight);
   if(!Number.isInteger(height)||height<12||height>120)throw new Error('Giãn dòng phải từ 12 đến 120 px.');
@@ -209,13 +270,16 @@ function exportEligibilityReport(payload) {
   const copy=source.makeCopy('Bản xuất '+name,folder);
   try {
     const book=SpreadsheetApp.openById(copy.getId());
-    ['DDK','KDDK','KT1','KT2'].forEach(function(kind){const sheet=book.getSheetByName(eligibilitySheetName_(p.subjectId,kind));if(sheet)eligibilityPrintRows_(sheet,kind).forEach(function(row){sheet.setRowHeightsForced(row,1,height);});});
+    const excelRowHeights=p.format==='xlsx'?eligibilityExcelRowHeightMap_(book,SpreadsheetApp.openById(settingsTemplateFile_('eligibility').getId()),p.subjectId,height,p.rowHeightEnabled===true):null;
+    if(p.format==='pdf') ['DDK','KDDK','KT1','KT2'].forEach(function(kind){const sheet=book.getSheetByName(eligibilitySheetName_(p.subjectId,kind));if(sheet)eligibilityPrintRows_(sheet,kind).forEach(function(row){sheet.setRowHeightsForced(row,1,height);});});
     SpreadsheetApp.flush();
     const mime=p.format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
     const url='https://docs.google.com/spreadsheets/d/'+book.getId()+'/export?format='+p.format+(p.format==='pdf'?'&size=A4&portrait=true&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=false&fzr=false&top_margin=0.59&bottom_margin=0.59&left_margin=0.79&right_margin=0.39':'');
     const response=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
     if(response.getResponseCode()!==200||response.getBlob().getContentType().indexOf(mime)<0)throw new Error('Không xuất được bản in từ Sheet.');
-    return {base64:Utilities.base64Encode(response.getContent()),mimeType:mime,filename:name+'.'+p.format};
+    let output=response.getBlob();
+    if(p.format==='xlsx')output=eligibilitySetXlsxRowHeights_(output,excelRowHeights);
+    return {base64:Utilities.base64Encode(output.getBytes()),mimeType:mime,filename:name+'.'+p.format};
   } finally {copy.setTrashed(true);}
 }
 

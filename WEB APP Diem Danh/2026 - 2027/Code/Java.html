@@ -881,7 +881,7 @@ function showStudent(index, direction) {
       ' · Số thứ tự ' + (student.STT || (index + 1)) +
       ' · ' + (index + 1) + '/' + students.length);
     setText('studentId', student.MSSV || '—');
-    showStudentPhoto(student.LinkAnh, student.HoVaTen, function() {
+    showStudentPhoto(student.PhotoFileId, student.HoVaTen, function() {
       scheduleAdjacentPhotoPreload(index);
       scheduleProxyAdjacentPhotoPreload(index);
     });
@@ -2087,7 +2087,7 @@ function loadAvatarClass() {
     }
     avatarLoadedClass = className;
     renderAvatarStudentList(data.students);
-    data.students.forEach(function(student) { applyAvatarPhotoToAttendance(className, student, student.LinkAnh || ''); });
+    data.students.forEach(function(student) { applyAvatarPhotoToAttendance(className, student, student.PhotoFileId || ''); });
     setAvatarMessage('Đã kiểm tra xong: ' + getAvatarPhotoCount() + '/' + avatarStudents.length + ' học sinh có ảnh.', 'success');
   }).withFailureHandler(function(error) {
     if (request !== avatarClassRequest || document.getElementById('avatarClassSelect').value !== className) return;
@@ -2096,8 +2096,8 @@ function loadAvatarClass() {
   }).getAvatarClassData(className);
 }
 
-function avatarOriginalLink(student) {
-  return String(student && student.StoredLinkAnh !== undefined ? student.StoredLinkAnh : student && student.LinkAnh || '');
+function avatarOriginalPhotoId(student) {
+  return String(student && student.PhotoFileId || '');
 }
 
 function sameAvatarStudent(left, right) {
@@ -2105,14 +2105,16 @@ function sameAvatarStudent(left, right) {
     String(left.HoVaTen || '').trim() === String(right.HoVaTen || '').trim();
 }
 
-function applyAvatarPhotoToAttendance(className, student, link) {
+function applyAvatarPhotoToAttendance(className, student, photoFileId) {
   if (className !== currentClassName) return;
   const sameStudent = students.find(function(item) { return sameAvatarStudent(item, student); });
   if (!sameStudent) return;
-  const changed = String(sameStudent.LinkAnh || '') !== String(link || '');
-  sameStudent.LinkAnh = link;
+  const changed = String(sameStudent.PhotoFileId || '') !== String(photoFileId || '');
+  sameStudent.PhotoFileId = photoFileId;
+  sameStudent.PhotoExists = Boolean(photoFileId);
+  sameStudent.PhotoDuplicateCount = photoFileId ? 1 : 0;
   if (changed && students[currentStudentIndex] && sameAvatarStudent(students[currentStudentIndex], student)) {
-    showStudentPhoto(link, student.HoVaTen);
+    showStudentPhoto(photoFileId, student.HoVaTen);
   }
 }
 
@@ -2121,17 +2123,17 @@ function renderAvatarStudentList(list) {
   const container = document.getElementById('avatarStudentList');
   container.innerHTML = '';
   avatarStudents.forEach(function(student, index) {
-    const hasPhoto = Boolean(String(student.LinkAnh || '').trim());
-    const hasStoredLink = Boolean(avatarOriginalLink(student).trim());
+    const hasPhoto = Boolean(String(student.PhotoFileId || '').trim());
+    const duplicateCount = Math.max(0, Number(student.PhotoDuplicateCount) || 0);
     const row = document.createElement('div');
     row.className = 'face-student-row';
     row.innerHTML =
       '<div class="face-student-stt">' + escapeHtml(String(student.STT || index + 1).padStart(3, '0')) + '</div>' +
       '<div><div class="face-student-name">' + escapeHtml(student.HoVaTen || 'Chưa có tên') + '</div>' +
-      '<div class="face-student-date">' + (hasPhoto ? 'Có ảnh đại diện' : hasStoredLink ? 'Ảnh cũ không còn truy cập được' : 'Chưa có ảnh') + '</div></div>' +
+      '<div class="face-student-date">' + (hasPhoto ? (duplicateCount > 1 ? 'Có ' + duplicateCount + ' ảnh cùng tên; đang dùng ảnh cập nhật gần nhất' : 'Có ảnh đại diện') : 'Chưa có ảnh đúng tên trong thư mục lớp') + '</div></div>' +
       '<div class="avatar-row-actions"><button type="button" class="face-register-btn' + (hasPhoto ? ' update' : '') + '" data-avatar-index="' + index + '">' +
-      (hasStoredLink ? 'Cập nhật' : 'Chụp ảnh') + '</button>' +
-      (hasStoredLink ? '<button type="button" class="face-register-btn avatar-delete-btn" data-avatar-delete-index="' + index + '">Xóa</button>' : '') +
+      (hasPhoto ? 'Cập nhật' : 'Chụp ảnh') + '</button>' +
+      (hasPhoto ? '<button type="button" class="face-register-btn avatar-delete-btn" data-avatar-delete-index="' + index + '">Xóa</button>' : '') +
       '</div>';
     container.appendChild(row);
   });
@@ -2150,7 +2152,7 @@ function updateAvatarSummary() {
 }
 
 function getAvatarPhotoCount() {
-  return avatarStudents.filter(function(student) { return Boolean(String(student.LinkAnh || '').trim()); }).length;
+  return avatarStudents.filter(function(student) { return Boolean(String(student.PhotoFileId || '').trim()); }).length;
 }
 
 function avatarStudentTarget(index) {
@@ -2161,9 +2163,9 @@ function avatarStudentTarget(index) {
 function openAvatarDeleteConfirmation(index) {
   if (avatarBusy) return;
   avatarDeleteStudent = avatarStudentTarget(index);
-  if (!avatarDeleteStudent || !avatarOriginalLink(avatarDeleteStudent).trim()) return;
+  if (!avatarDeleteStudent || !avatarOriginalPhotoId(avatarDeleteStudent)) return;
   document.getElementById('avatarDeleteTitle').textContent = 'Xóa ảnh của ' + avatarDeleteStudent.HoVaTen + '?';
-  document.getElementById('avatarDeleteCopy').textContent = 'Ảnh được quản lý trên Drive và liên kết ảnh trong danh sách lớp sẽ bị xóa. Bạn có chắc chắn không?';
+  document.getElementById('avatarDeleteCopy').textContent = 'Ảnh đúng tên của học sinh trong thư mục lớp trên Drive sẽ được chuyển vào thùng rác. Bạn có chắc chắn không?';
   document.getElementById('avatarDeleteOverlay').classList.add('show');
 }
 
@@ -2184,14 +2186,18 @@ function setAvatarBusy(busy) {
   document.getElementById('avatarStudentList').setAttribute('aria-busy', busy ? 'true' : 'false');
 }
 
-function recordAvatarPhotoChange(student, link) {
+function recordAvatarPhotoChange(student, photoFileId) {
   const className = student.avatarClassName;
   if (avatarLoadedClass === className) {
     const stored = avatarStudents.find(function(item) { return sameAvatarStudent(item, student); });
-    if (stored) { stored.LinkAnh = link; stored.StoredLinkAnh = link; }
+    if (stored) {
+      stored.PhotoFileId = photoFileId;
+      stored.PhotoExists = Boolean(photoFileId);
+      stored.PhotoDuplicateCount = photoFileId ? 1 : 0;
+    }
     renderAvatarStudentList(avatarStudents);
   }
-  applyAvatarPhotoToAttendance(className, student, link);
+  applyAvatarPhotoToAttendance(className, student, photoFileId);
 }
 
 function confirmAvatarDelete() {
@@ -2212,7 +2218,7 @@ function confirmAvatarDelete() {
     setAvatarMessage('Xóa ảnh thất bại: ' + getErrorMessage(error) + ' Chọn lại lớp để tải dữ liệu mới nhất.', 'error');
   }).deleteStudentProfilePhoto({
     className: student.avatarClassName, studentSTT: student.STT, studentName: student.HoVaTen,
-    originalLink: avatarOriginalLink(student)
+    originalPhotoId: avatarOriginalPhotoId(student)
   });
 }
 
@@ -2279,11 +2285,11 @@ async function processAvatarPhoto(event) {
     const photoDataUrl = cropFacePhoto(canvas, detections[0].box);
     setAvatarMessage('Đang lưu ảnh đại diện lên Drive...');
     google.script.run.withSuccessHandler(function(result) {
-      if (!result || !result.linkAnh) {
+      if (!result || !result.photoFileId) {
         setAvatarBusy(false); avatarSelectedStudent = null;
         setAvatarMessage('Chưa xác minh được ảnh vừa lưu. Hãy chọn lại lớp để kiểm tra.', 'error'); return;
       }
-      recordAvatarPhotoChange(student, result.linkAnh);
+      recordAvatarPhotoChange(student, result.photoFileId);
       setAvatarBusy(false);
       avatarSelectedStudent = null;
       setAvatarMessage('Đã lưu ảnh đại diện cho ' + student.HoVaTen + '.', 'success');
@@ -2293,7 +2299,7 @@ async function processAvatarPhoto(event) {
       setAvatarMessage('Lưu thất bại: ' + getErrorMessage(error) + ' Chọn lại lớp nếu dữ liệu đã thay đổi.', 'error');
     }).saveStudentProfilePhoto({
       className: student.avatarClassName, studentSTT: student.STT, studentName: student.HoVaTen,
-      photoDataUrl: photoDataUrl, originalLink: avatarOriginalLink(student)
+      photoDataUrl: photoDataUrl, originalPhotoId: avatarOriginalPhotoId(student)
     });
   } catch (error) {
     setAvatarBusy(false);
@@ -2945,32 +2951,13 @@ function makeInitials(name) {
 }
 
 /**
- * Giữ LinkAnh trong Google Sheets ở dạng đầy đủ; giao diện tự lấy ID Drive.
- * Hỗ trợ các dạng /file/d/ID, open?id=ID, uc?id=ID và thumbnail?id=ID.
+ * Dùng ID của ảnh được tìm thấy trong 07-HinhAnh/<lớp> theo STT và họ tên.
  */
 /* SECTION: 16 | TẢI VÀ HIỂN THỊ ẢNH */
-function getStudentPhotoUrl(fullLink) {
-  const link = String(fullLink || '').trim();
-  if (!link) return '';
-
-  const drivePatterns = [
-    /\/file\/d\/([a-zA-Z0-9_-]{20,})/,
-    /[?&]id=([a-zA-Z0-9_-]{20,})/,
-    /\/d\/([a-zA-Z0-9_-]{20,})/
-  ];
-  for (let i = 0; i < drivePatterns.length; i++) {
-    const match = link.match(drivePatterns[i]);
-    if (match) {
-      const resourceKeyMatch = link.match(/[?&]resourcekey=([a-zA-Z0-9_-]+)/i);
-      return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(match[1]) +
-        (resourceKeyMatch ? '&resourcekey=' + encodeURIComponent(resourceKeyMatch[1]) : '') +
-        '&sz=w400';
-    }
-  }
-
-  // Nếu LinkAnh là URL ảnh trực tiếp ngoài Drive thì vẫn hiển thị bình thường.
-  if (/^https?:\/\//i.test(link)) return link;
-  return '';
+function getStudentPhotoUrl(photoFileId) {
+  const id = String(photoFileId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{20,}$/.test(id)) return '';
+  return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w400';
 }
 
 /** Hiển thị ảnh; tự quay về chữ viết tắt nếu ảnh trống, lỗi hoặc thiếu quyền xem. */
@@ -2989,10 +2976,7 @@ function showStudentPhoto(fullLink, studentName, onSettled) {
     studentSTT: selectedStudent.STT || '',
     studentName: studentName || selectedStudent.HoVaTen || ''
   };
-  const proxyCacheKey = getProfilePhotoDataCacheKey(currentClassName, {
-    STT: proxyPayload.studentSTT,
-    LinkAnh: fullLink
-  });
+  const proxyCacheKey = getProfilePhotoDataCacheKey(currentClassName, selectedStudent);
   let viewerImageUrl = largeImageUrl;
   let proxyAttempted = false;
   avatar.dataset.photoRequest = requestKey;
@@ -3164,7 +3148,7 @@ function scheduleAdjacentPhotoPreload(currentIndex) {
     if (currentIndex !== currentStudentIndex) return;
     [currentIndex - 1, currentIndex + 1].forEach(function(index) {
       if (index < 0 || index >= students.length) return;
-      preloadStudentPhoto(students[index].LinkAnh);
+      preloadStudentPhoto(students[index].PhotoFileId);
     });
   };
 
@@ -3175,8 +3159,8 @@ function scheduleAdjacentPhotoPreload(currentIndex) {
   }
 }
 
-function preloadStudentPhoto(fullLink) {
-  const imageUrl = getStudentPhotoUrl(fullLink);
+function preloadStudentPhoto(photoFileId) {
+  const imageUrl = getStudentPhotoUrl(photoFileId);
   if (!imageUrl || adjacentPhotoCache.has(imageUrl)) return;
 
   const preloadImage = new Image();
@@ -3197,7 +3181,7 @@ function getProfilePhotoDataCacheKey(className, student) {
   return [
     String(className || ''),
     String(student && student.STT || ''),
-    String(student && student.LinkAnh || '')
+    String(student && student.PhotoFileId || '')
   ].join('|');
 }
 
@@ -3223,7 +3207,7 @@ function scheduleProxyAdjacentPhotoPreload(currentIndex) {
   [currentIndex - 1, currentIndex + 1, currentIndex + 2].forEach(function(index) {
     if (index < 0 || index >= students.length) return;
     const student = students[index];
-    if (!String(student.LinkAnh || '').trim()) return;
+    if (!String(student.PhotoFileId || '').trim()) return;
     const key = getProfilePhotoDataCacheKey(className, student);
     if (profilePhotoDataCache.has(key) || profilePhotoProxyPending.has(key)) return;
     profilePhotoProxyPending.add(key);
@@ -3253,7 +3237,7 @@ function scheduleProxyAdjacentPhotoPreload(currentIndex) {
               (itemSTT && photoSTT && isFinite(Number(itemSTT)) &&
                 isFinite(Number(photoSTT)) && Number(itemSTT) === Number(photoSTT));
           });
-          if (!student || String(student.LinkAnh || '') !== String(photo.linkAnh || '')) return;
+          if (!student || String(student.PhotoFileId || '') !== String(photo.photoFileId || '')) return;
           const dataUrl = String(photo.photoDataUrl || '');
           if (/^data:image\//i.test(dataUrl)) {
             cacheProfilePhotoData(getProfilePhotoDataCacheKey(className, student), dataUrl);

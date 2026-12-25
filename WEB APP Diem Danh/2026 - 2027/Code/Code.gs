@@ -145,8 +145,7 @@ function classRosterSource_(book, required, classId) {
     HoVaTen: ['Họ và tên', 'Họ tên'],
     NgaySinh: ['Ngày sinh'],
     SDT_Cha: ['Số điện thoại ba', 'SĐT cha'],
-    SDT_Me: ['Số điện thoại mẹ', 'SĐT mẹ'],
-    LinkAnh: ['Link ảnh đại diện', 'Link ảnh', 'LinkAnh']
+    SDT_Me: ['Số điện thoại mẹ', 'SĐT mẹ']
   };
   const matches = book.getSheets().map(function(sheet) {
     const values = sheet.getDataRange().getDisplayValues(), headers = values[0] || [], columns = {};
@@ -735,7 +734,7 @@ function settingsReadRoster_(className) {
   if (!clean) throw new Error('Vui lòng chọn lớp.');
   const file = webClassFile_(appConfig_().folders.rosters, clean, 'danh sách lớp ' + clean);
   const book = SpreadsheetApp.openById(file.getId());
-  const source = classRosterSource_(book, ['STT', 'HoVaTen', 'LinkAnh'], clean);
+  const source = classRosterSource_(book, ['STT', 'HoVaTen'], clean);
   return {file: file, sheet: source.sheet, values: source.values, columns: source.columns, className: clean};
 }
 
@@ -747,7 +746,7 @@ function settingsPhotoStudent_(data, payload) {
     const rowSTT = String(row[data.columns.STT] || '').trim();
     const rowName = String(row[data.columns.HoVaTen] || '').trim();
     if (rowName && (!stt || rowSTT === stt) && (!name || rowName.normalize('NFC') === name.normalize('NFC'))) {
-      matches.push({row: index + 2, STT: rowSTT, HoVaTen: rowName, LinkAnh: String(row[data.columns.LinkAnh] || '').trim()});
+      matches.push({row: index + 2, STT: rowSTT, HoVaTen: rowName});
     }
   });
   if (matches.length !== 1) throw new Error('Thông tin học sinh đã thay đổi hoặc bị trùng. Hãy chọn lại lớp.');
@@ -764,42 +763,86 @@ function settingsPhotoFolder_(className, create) {
   return folder;
 }
 
-function settingsDriveImageId_(value) {
-  const link = String(value || '').trim();
-  if (/^[a-zA-Z0-9_-]{20,}$/.test(link)) return link;
-  if (!/^https:\/\/(?:drive|docs)\.google\.com\//i.test(link)) return '';
-  const match = link.match(/\/d\/([a-zA-Z0-9_-]{20,})|[?&]id=([a-zA-Z0-9_-]{20,})/);
-  return match ? match[1] || match[2] : '';
+function settingsPhotoNameKey_(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/Đ/g, 'D').replace(/đ/g, 'd').toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
-function settingsPhotoFile_(link, classFolder) {
-  const id = settingsDriveImageId_(link);
-  if (!id || !classFolder) throw new Error('Ảnh không thuộc thư mục ảnh của lớp.');
+function settingsPhotoSttKey_(value) {
+  const text = String(value || '').trim();
+  if (!/^\d+$/.test(text)) return text;
+  return text.replace(/^0+(?=\d)/, '');
+}
+
+function settingsPhotoStudentKey_(stt, name) {
+  const number = settingsPhotoSttKey_(stt), studentName = settingsPhotoNameKey_(name);
+  return number && studentName ? number + '|' + studentName : '';
+}
+
+function settingsPhotoFilenameKey_(fileName) {
+  const stem = String(fileName || '').replace(/\.[^.]+$/, '');
+  const match = stem.match(/^\s*(\d+)\s*[-–—]\s*(.*?)\s*$/);
+  return match ? settingsPhotoStudentKey_(match[1], match[2]) : '';
+}
+
+function settingsPhotoIndex_(classFolder) {
+  const index = Object.create(null);
+  if (!classFolder) return index;
+  const files = classFolder.getFiles();
+  while (files.hasNext()) {
+    const file = files.next(), mime = String(file.getMimeType() || '');
+    if (file.isTrashed() || !/^image\//i.test(mime)) continue;
+    const key = settingsPhotoFilenameKey_(file.getName());
+    if (!key) continue;
+    if (!index[key]) index[key] = [];
+    index[key].push(file);
+  }
+  Object.keys(index).forEach(function(key) {
+    index[key].sort(function(left, right) {
+      const difference = right.getLastUpdated().getTime() - left.getLastUpdated().getTime();
+      return difference || String(left.getId()).localeCompare(String(right.getId()));
+    });
+  });
+  return index;
+}
+
+function settingsPhotoCandidates_(index, student) {
+  const key = settingsPhotoStudentKey_(student && student.STT, student && student.HoVaTen);
+  return key && index[key] ? index[key] : [];
+}
+
+function settingsPhotoFile_(fileId, classFolder) {
+  const id = String(fileId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{20,}$/.test(id) || !classFolder) throw new Error('Không tìm thấy ảnh đúng tên trong thư mục lớp.');
   const file = DriveApp.getFileById(id), parents = file.getParents();
   let inClass = false;
   while (parents.hasNext()) if (parents.next().getId() === classFolder.getId()) inClass = true;
-  if (!inClass || file.isTrashed()) throw new Error('Ảnh không còn trong thư mục ảnh của lớp.');
-  if (!/^image\//i.test(file.getMimeType())) throw new Error('Link ảnh không trỏ tới tệp ảnh.');
+  if (!inClass || file.isTrashed() || !/^image\//i.test(file.getMimeType())) {
+    throw new Error('Ảnh không còn trong thư mục ảnh của lớp.');
+  }
   return file;
 }
 
 function getAvatarClassData(className) {
   const data = settingsReadRoster_(className), folder = settingsPhotoFolder_(data.className, false);
+  const index = settingsPhotoIndex_(folder);
   const students = data.values.slice(1).filter(function(row) { return String(row[data.columns.HoVaTen] || '').trim(); }).map(function(row) {
-    const link = String(row[data.columns.LinkAnh] || '').trim();
-    let exists = false;
-    if (link) { try { settingsPhotoFile_(link, folder); exists = true; } catch (error) { /* Chỉ báo mất ảnh, không sửa Sheet. */ } }
-    return {STT: String(row[data.columns.STT] || '').trim(), HoVaTen: String(row[data.columns.HoVaTen] || '').trim(),
-      LinkAnh: exists ? link : '', StoredLinkAnh: link, PhotoExists: exists};
+    const student = {STT: String(row[data.columns.STT] || '').trim(), HoVaTen: String(row[data.columns.HoVaTen] || '').trim()};
+    const matches = settingsPhotoCandidates_(index, student);
+    return {STT: student.STT, HoVaTen: student.HoVaTen, PhotoFileId: matches.length ? matches[0].getId() : '',
+      PhotoDuplicateCount: matches.length, PhotoExists: matches.length > 0};
   });
   return {className: data.className, students: students};
 }
 
 function settingsPhotoData_(data, payload, folder) {
-  const student = settingsPhotoStudent_(data, payload), file = settingsPhotoFile_(student.LinkAnh, folder);
+  const student = settingsPhotoStudent_(data, payload), matches = settingsPhotoCandidates_(settingsPhotoIndex_(folder), student);
+  if (!matches.length) throw new Error('Không tìm thấy ảnh có tên khớp học sinh trong thư mục lớp.');
+  const file = settingsPhotoFile_(matches[0].getId(), folder);
   const blob = file.getBlob(), bytes = blob.getBytes(), mime = String(blob.getContentType() || '');
   if (!/^image\//i.test(mime) || bytes.length > 2 * 1024 * 1024) throw new Error('Ảnh phải đúng định dạng và không vượt quá 2 MB.');
-  return {ok: true, studentSTT: student.STT, studentName: student.HoVaTen, linkAnh: student.LinkAnh,
+  return {ok: true, studentSTT: student.STT, studentName: student.HoVaTen, photoFileId: file.getId(),
     photoDataUrl: 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes)};
 }
 
@@ -812,14 +855,24 @@ function getStudentProfilePhotosData(payload) {
   const p = payload || {}, requested = Array.isArray(p.students) ? p.students.slice(0, 3) : [];
   if (!requested.length) return {ok: true, photos: []};
   const data = settingsReadRoster_(p.className), folder = settingsPhotoFolder_(data.className, false), photos = [];
+  const index = settingsPhotoIndex_(folder);
   requested.forEach(function(ref) {
-    try { photos.push(settingsPhotoData_(data, ref, folder)); } catch (error) { /* Một ảnh lỗi không chặn những ảnh còn lại. */ }
+    try {
+      const student = settingsPhotoStudent_(data, ref), matches = settingsPhotoCandidates_(index, student);
+      if (!matches.length) return;
+      const file = settingsPhotoFile_(matches[0].getId(), folder), blob = file.getBlob();
+      const bytes = blob.getBytes(), mime = String(blob.getContentType() || '');
+      if (!/^image\//i.test(mime) || bytes.length > 2 * 1024 * 1024) return;
+      photos.push({ok: true, studentSTT: student.STT, studentName: student.HoVaTen, photoFileId: file.getId(),
+        photoDataUrl: 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes)});
+    } catch (error) { /* Một ảnh lỗi không chặn những ảnh còn lại. */ }
   });
   return {ok: true, photos: photos};
 }
 
-function settingsCheckOriginalPhoto_(payload, student) {
-  if (Object.prototype.hasOwnProperty.call(payload, 'originalLink') && String(payload.originalLink || '').trim() !== student.LinkAnh) {
+function settingsCheckOriginalPhoto_(payload, currentPhoto) {
+  if (Object.prototype.hasOwnProperty.call(payload, 'originalPhotoId') &&
+      String(payload.originalPhotoId || '').trim() !== String(currentPhoto ? currentPhoto.getId() : '')) {
     throw new Error('Ảnh đã thay đổi ở nơi khác. Hãy chọn lại lớp trước khi lưu hoặc xóa.');
   }
 }
@@ -836,27 +889,21 @@ function saveStudentProfilePhoto(payload) {
   try {
     const data = settingsReadRoster_(p.className), student = settingsPhotoStudent_(data, p);
     settingsAssertFileInRoot_(data.file);
-    settingsCheckOriginalPhoto_(p, student);
     const state = resetOperationRead_();
     if (state && state.status === 'running') throw new Error('Đang có lượt RESET chạy. Vui lòng chờ hoàn tất.');
     const folder = settingsPhotoFolder_(data.className, true);
+    const oldFiles = settingsPhotoCandidates_(settingsPhotoIndex_(folder), student);
+    settingsCheckOriginalPhoto_(p, oldFiles.length ? oldFiles[0] : null);
     const cleanName = student.HoVaTen.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D').replace(/đ/g, 'd').replace(/[\\/:*?"<>|]/g, '');
     const fileName = student.STT.padStart(3, '0') + ' - ' + cleanName + '.jpg';
     const newFile = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', fileName));
-    const newLink = newFile.getUrl(), cell = data.sheet.getRange(student.row, data.columns.LinkAnh + 1);
-    try {
-      cell.setValue(newLink);
-      SpreadsheetApp.flush();
-    } catch (error) {
-      // Không xóa ảnh mới nếu Sheet đã ghi thành công trước lúc flush báo lỗi.
-      if (String(cell.getDisplayValue() || '').trim() !== newLink) { newFile.setTrashed(true); throw error; }
-    }
     let warning = '';
-    if (student.LinkAnh) {
-      try { settingsPhotoFile_(student.LinkAnh, folder).setTrashed(true); }
-      catch (error) { warning = 'Ảnh mới đã lưu; ảnh cũ không còn trong thư mục lớp hoặc chưa thể chuyển vào thùng rác.'; }
-    }
-    return {ok: true, className: data.className, studentSTT: student.STT, studentName: student.HoVaTen, linkAnh: newLink, warning: warning};
+    oldFiles.forEach(function(file) {
+      try { file.setTrashed(true); }
+      catch (error) { warning = 'Ảnh mới đã lưu; một ảnh trùng tên cũ chưa thể chuyển vào thùng rác.'; }
+    });
+    return {ok: true, className: data.className, studentSTT: student.STT, studentName: student.HoVaTen,
+      photoFileId: newFile.getId(), photoDuplicateCount: 1, warning: warning};
   } finally { lock.releaseLock(); }
 }
 
@@ -866,19 +913,26 @@ function deleteStudentProfilePhoto(payload) {
   try {
     const data = settingsReadRoster_(p.className), student = settingsPhotoStudent_(data, p);
     settingsAssertFileInRoot_(data.file);
-    settingsCheckOriginalPhoto_(p, student);
     const state = resetOperationRead_();
     if (state && state.status === 'running') throw new Error('Đang có lượt RESET chạy. Vui lòng chờ hoàn tất.');
-    const cell = data.sheet.getRange(student.row, data.columns.LinkAnh + 1);
-    if (!student.LinkAnh) return {ok: true, className: data.className, studentSTT: student.STT, studentName: student.HoVaTen, linkAnh: '', linkCleared: true, driveFileTrashed: false};
-    const file = settingsPhotoFile_(student.LinkAnh, settingsPhotoFolder_(data.className, false));
-    settingsAssertFileInRoot_(file);
-    file.setTrashed(true);
-    try { cell.clearContent(); SpreadsheetApp.flush(); }
-    catch (error) {
-      if (String(cell.getDisplayValue() || '').trim()) { file.setTrashed(false); throw error; }
+    const folder = settingsPhotoFolder_(data.className, false), matches = settingsPhotoCandidates_(settingsPhotoIndex_(folder), student);
+    const currentPhoto = matches.length ? matches[0] : null;
+    settingsCheckOriginalPhoto_(p, currentPhoto);
+    if (!matches.length) return {ok: true, className: data.className, studentSTT: student.STT,
+      studentName: student.HoVaTen, photoFileId: '', driveFileTrashed: false};
+    const trashed = [];
+    try {
+      matches.forEach(function(file) {
+        settingsAssertFileInRoot_(file);
+        file.setTrashed(true);
+        trashed.push(file);
+      });
+    } catch (error) {
+      trashed.forEach(function(file) { try { file.setTrashed(false); } catch (restoreError) {} });
+      throw error;
     }
-    return {ok: true, className: data.className, studentSTT: student.STT, studentName: student.HoVaTen, linkAnh: '', linkCleared: true, driveFileTrashed: true};
+    return {ok: true, className: data.className, studentSTT: student.STT, studentName: student.HoVaTen,
+      photoFileId: '', driveFileTrashed: true};
   } finally { lock.releaseLock(); }
 }
 

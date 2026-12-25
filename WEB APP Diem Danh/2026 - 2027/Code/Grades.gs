@@ -104,7 +104,7 @@ function getGradeBook(className, subjectId) {
 function saveGradeBook(payload) {
   const p = payload || {}, context = gradesContext_(p.className, p.subjectId);
   const teacher = String(p.teacher || '').trim(), departmentSigner = String(p.departmentSigner || '').trim();
-  if (!teacher || teacher.length > 150 || /^[=]/.test(teacher)) throw new Error('Hãy nhập giáo viên giảng dạy (tối đa 150 ký tự).');
+  if (teacher.length > 150 || /^[=]/.test(teacher)) throw new Error('Tên giáo viên không hợp lệ (tối đa 150 ký tự).');
   if (departmentSigner.length > 150) throw new Error('Hãy nhập tên người ký của Khoa (tối đa 150 ký tự).');
   if (!Array.isArray(p.students) || p.students.length !== context.students.length) throw new Error('Danh sách học sinh đã thay đổi. Hãy tải lại lớp trước khi lưu.');
   const values = context.students.map(function(student, index) {

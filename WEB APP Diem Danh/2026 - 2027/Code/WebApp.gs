@@ -258,8 +258,7 @@ function getClassData(className) {
     TenMe: ['Họ và tên mẹ', 'Tên mẹ', 'Họ tên mẹ'],
     SDT_Me: ['Số điện thoại mẹ', 'SĐT mẹ'],
     DiaChi: ['Địa chỉ'],
-    GhiChu: ['Ghi chú'],
-    LinkAnh: ['Link ảnh đại diện', 'Link ảnh']
+    GhiChu: ['Ghi chú']
   };
   const classFields = webProfileClassFields_();
   Object.keys(classFields).forEach(function(key) { fields[key] = classFields[key].headers; });
@@ -278,6 +277,11 @@ function getClassData(className) {
     });
     student.LopNghe = classInfo.profession;
     return student;
+  });
+  const photoIndex = settingsPhotoIndex_(settingsPhotoFolder_(cleanClassName, false));
+  students.forEach(function(student) {
+    const matches = settingsPhotoCandidates_(photoIndex, student);
+    student.PhotoFileId = matches.length ? matches[0].getId() : '';
   });
   // Progress is read later for the selected subject by prepareAttendanceSession.
   // Avoid opening 04-ThongKe and reading every subject before the class can load.
