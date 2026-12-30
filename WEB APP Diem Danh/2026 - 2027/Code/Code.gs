@@ -479,6 +479,7 @@ function resetClassListsCreateOne_(state) {
       tab.createTextFinder('<' + key + '>').matchCase(true)
         .useRegularExpression(false).replaceAllWith(item[key]);
     });
+    webInitializeRosterProfile_(tab);
   });
   SpreadsheetApp.flush();
   state.completed = ++state.nextIndex;

@@ -11,8 +11,7 @@ function statisticsPrintDateText_(value) {
 function getStatisticsPrintTeachers() {
   const sheet = webSheetByName_(SpreadsheetApp.openById(WEB_APP_INFO_ID_), 'GiaoVien');
   const rows = sheet.getDataRange().getDisplayValues();
-  const column = webHeaderIndex_(rows.shift() || [], ['Họ Và Tên Giáo Viên','Họ và tên','Tên giáo viên']);
-  if (column < 0) throw new Error('Sheet GiaoVien cần có cột Họ Và Tên Giáo Viên.');
+  const column = webTeacherColumn_(rows.shift() || [], 'name');
   const seen = Object.create(null);
   return rows.map(function(row) { return String(row[column] || '').trim(); }).filter(function(name) {
     const key=webNormalizeKey_(name);

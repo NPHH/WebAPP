@@ -60,6 +60,25 @@ function webHeaderIndex_(headers, candidates) {
   return -1;
 }
 
+// Resolve the teacher schema once by header, never by a remembered column letter.
+// All aliases count toward uniqueness so a second possible name column cannot
+// silently redirect an append when INFO/GiaoVien is rearranged.
+function webTeacherColumn_(headers, field) {
+  const schemas = {
+    name: {headers:['Họ Và Tên Giáo Viên', 'Họ và tên', 'Tên giáo viên'], label:'Họ và tên giáo viên'},
+    department: {headers:['Khoa', 'ID_KHOA'], label:'Khoa'}
+  };
+  const schema = schemas[field || 'name'];
+  if (!schema) throw new Error('Trường danh mục giáo viên không hợp lệ.');
+  const keys = schema.headers.map(webNormalizeKey_);
+  const matches = [];
+  (headers || []).forEach(function(header, index) {
+    if (keys.indexOf(webNormalizeKey_(header)) >= 0) matches.push(index);
+  });
+  if (matches.length !== 1) throw new Error('INFO/GiaoVien cần đúng một cột ' + schema.label + ' (thiếu hoặc trùng tiêu đề).');
+  return matches[0];
+}
+
 function webSheetByName_(spreadsheet, name) {
   const wanted = webNormalizeKey_(name);
   const matches = spreadsheet.getSheets().filter(function(sheet) {
@@ -76,7 +95,10 @@ function webInfoClass_(className) {
 function webInfoClassRead_(className) {
   const infoBook = SpreadsheetApp.openById(WEB_APP_INFO_ID_);
   const sheet = webSheetByName_(infoBook, 'INFO');
-  const values = sheet.getDataRange().getDisplayValues();
+  return webInfoClassFromRows_(className, sheet.getDataRange().getDisplayValues());
+}
+
+function webInfoClassFromRows_(className, values) {
   const classIndex = webHeaderIndex_(values[0] || [], ['ID_LOP']);
   const selectedValues = [values[0] || []].concat(values.slice(1).filter(function(row) { return String(row[classIndex] || '').trim() === String(className || '').trim(); }));
   const items = classListReadRows_(selectedValues, ['ID_NGHE']);
@@ -93,10 +115,8 @@ function webTeachersRead_(department) {
   const sheet = webSheetByName_(infoBook, 'GiaoVien');
   const rows = sheet.getDataRange().getDisplayValues();
   const headers = rows.shift() || [];
-  const nameColumn = webHeaderIndex_(headers, ['Họ Và Tên Giáo Viên', 'Họ và tên', 'Tên giáo viên']);
-  const departmentColumn = webHeaderIndex_(headers, ['Khoa', 'ID_KHOA']);
-  if (nameColumn < 0) throw new Error('Sheet GiaoVien cần có cột Họ Và Tên Giáo Viên.');
-  if (departmentColumn < 0) throw new Error('Sheet GiaoVien cần có cột Khoa.');
+  const nameColumn = webTeacherColumn_(headers, 'name');
+  const departmentColumn = webTeacherColumn_(headers, 'department');
   const wantedDepartments = (Array.isArray(department) ? department : String(department || '').split(' / ')).map(webNormalizeKey_);
   const seen = Object.create(null);
   const teachers = [];
@@ -223,7 +243,7 @@ function getAppConfig() {
 function webProfileClassFields_() {
   return {
     GVCNNghe: {headers: ['Giáo viên chủ nhiệm lớp nghề', 'Giáo viên chủ nhiệm nghề', 'GVCN nghề', 'GVCN lớp nghề', 'Giáo viên chủ nhiệm', 'GVCN'], createMissing: true, text: true},
-    PhanNhomNghe: {headers: ['Phân nhóm lớp nghề', 'Phân nhóm nghề', 'Phân tổ lớp nghề', 'Phân tổ nghề', 'Phân nhóm', 'Phân tổ'], createMissing: true, text: true},
+    PhanNhomNghe: {headers: ['Phân nhóm lớp nghề', 'Phân nhóm nghề', 'Phân tổ lớp nghề', 'Phân tổ nghề', 'Phân nhóm', 'Phân tổ'], createMissing: true, text: true, choices: ['-', 'Tổ 1', 'Tổ 2', 'Tổ 3', 'Tổ 4'], defaultValue: '-'},
     ChucVuNghe: {headers: ['Chức vụ lớp nghề', 'Chức vụ nghề', 'Chức vụ'], createMissing: true, text: true, role: true, defaultValue: 'Tổ viên'},
     GVCNVanHoa: {headers: ['Giáo viên chủ nhiệm lớp văn hóa', 'Giáo viên chủ nhiệm văn hóa', 'GVCN văn hóa', 'GVCN lớp văn hóa'], createMissing: true, text: true},
     PhanNhomVanHoa: {headers: ['Phân nhóm lớp văn hóa', 'Phân nhóm văn hóa', 'Phân tổ lớp văn hóa', 'Phân tổ văn hóa'], createMissing: true, text: true},
@@ -231,17 +251,21 @@ function webProfileClassFields_() {
   };
 }
 
-function getClassData(className) {
-  const cleanClassName = String(className || '').trim();
-  const rosterFile = webClassFile_(appConfig_().folders.rosters, cleanClassName, 'danh sách lớp ' + cleanClassName);
-  const classInfo = webInfoClass_(cleanClassName);
+function webRosterStudents_(rosterFile, className, profession) {
+  return webRosterStudentsFromRows_(webRosterSheet_(rosterFile, className).getDataRange().getDisplayValues(), profession);
+}
+
+function webRosterSheet_(rosterFile, className) {
   const book = SpreadsheetApp.openById(rosterFile.getId());
   const sheets = book.getSheets().filter(function(sheet) {
     return webNormalizeKey_(sheet.getRange('C1').getDisplayValue()) === webNormalizeKey_('Họ và tên');
   });
-  if (sheets.length !== 1) throw new Error('Không xác định được duy nhất trang danh sách học sinh của lớp ' + cleanClassName + '.');
-  const rows = sheets[0].getDataRange().getDisplayValues();
-  const headers = rows.shift() || [];
+  if (sheets.length !== 1) throw new Error('Không xác định được duy nhất trang danh sách học sinh của lớp ' + className + '.');
+  return sheets[0];
+}
+
+function webRosterStudentsFromRows_(values, profession) {
+  const headers = values[0] || [];
   const fields = {
     STT: ['STT'],
     MSSV: ['MSSV', 'Mã học sinh', 'Mã HS'],
@@ -264,20 +288,32 @@ function getClassData(className) {
   Object.keys(classFields).forEach(function(key) { fields[key] = classFields[key].headers; });
   const indexes = {};
   Object.keys(fields).forEach(function(key) { indexes[key] = webHeaderIndex_(headers, fields[key]); });
-  const students = rows.filter(function(row) {
+  const defaults = Object.assign({TrangThaiNghe: webProfileFieldConfig_('TrangThaiNghe'),
+    TrangThaiVanHoa: webProfileFieldConfig_('TrangThaiVanHoa')}, classFields);
+  if (webHomeroomTeacherColumnValid_(headers)) indexes.GVCNNghe = WEB_HOMEROOM_TEACHER_COLUMN_;
+  const students = values.slice(1).filter(function(row) {
     return String(row[indexes.HoVaTen] || '').trim();
   }).map(function(row) {
     const student = {};
     Object.keys(fields).forEach(function(key) {
       const index = indexes[key];
       student[key] = index < 0 ? '' : String(row[index] || '').trim();
+      const config = defaults[key];
+      if (!student[key] && config && config.defaultValue) student[key] = config.defaultValue;
     });
-    Object.keys(classFields).forEach(function(key) {
-      if (!student[key] && classFields[key].defaultValue) student[key] = classFields[key].defaultValue;
-    });
-    student.LopNghe = classInfo.profession;
+    student.LopNghe = profession;
     return student;
   });
+  const teacher = webHomeroomSingleTeacher_(students.map(function(student) { return student.GVCNNghe; }));
+  students.forEach(function(student) { student.GVCNNghe = teacher; });
+  return students;
+}
+
+function getClassData(className) {
+  const cleanClassName = String(className || '').trim();
+  const rosterFile = webClassFile_(appConfig_().folders.rosters, cleanClassName, 'danh sách lớp ' + cleanClassName);
+  const classInfo = webInfoClass_(cleanClassName);
+  const students = webRosterStudents_(rosterFile, cleanClassName, classInfo.profession);
   const photoIndex = settingsPhotoIndex_(settingsPhotoFolder_(cleanClassName, false));
   students.forEach(function(student) {
     const matches = settingsPhotoCandidates_(photoIndex, student);
@@ -298,11 +334,155 @@ function getClassData(className) {
   };
 }
 
+const WEB_HOMEROOM_TEACHER_COLUMN_ = 6;
+
+function webHomeroomTeacherColumnValid_(headers) {
+  return webProfileClassFields_().GVCNNghe.headers.map(webNormalizeKey_)
+    .includes(webNormalizeKey_(headers[WEB_HOMEROOM_TEACHER_COLUMN_]));
+}
+
+function webFillBlankRosterProfile_(sheet, includeNumberedRows) {
+  const range = sheet.getDataRange();
+  const display = range.getDisplayValues();
+  const headers = display[0] || [];
+  const nameColumn = webHeaderIndex_(headers, ['Họ và tên', 'Họ tên']);
+  if (nameColumn < 0) return display;
+  const sttColumn = webHeaderIndex_(headers, ['STT']);
+  const studentRows = [];
+  display.slice(1).forEach(function(row, index) {
+    if (String(row[nameColumn] || '').trim() || (includeNumberedRows && String(row[sttColumn] || '').trim())) {
+      studentRows.push(index + 1);
+    }
+  });
+  if (!studentRows.length) return display;
+  const defaults = ['TrangThaiNghe', 'TrangThaiVanHoa', 'PhanNhomNghe'].map(function(field) {
+    const config = webProfileFieldConfig_(field);
+    return {column: webHeaderIndex_(headers, config.headers), value: config.defaultValue};
+  }).filter(function(item) {
+    return item.column >= 0 && studentRows.some(function(row) { return display[row][item.column] === ''; });
+  });
+  if (!defaults.length) return display;
+  const values = range.getValues();
+  const formulas = range.getFormulas();
+  defaults.forEach(function(item) {
+    const rows = studentRows.filter(function(row) {
+      return values[row][item.column] === '' && formulas[row][item.column] === '';
+    });
+    if (!rows.length) return;
+    const column = classRosterColumnLetter_(item.column);
+    sheet.getRangeList(rows.map(function(row) { return column + (row + 1); })).setValue(item.value);
+    rows.forEach(function(row) { display[row][item.column] = item.value; });
+  });
+  return display;
+}
+
+function webInitializeRosterProfile_(sheet) {
+  const headers = webFillBlankRosterProfile_(sheet, true)[0] || [];
+  // Mẫu cũ thiếu cột Giới tính. Chỉ chỉnh bố cục trên bản sao vừa tạo.
+  if (webHeaderIndex_(headers, webProfileClassFields_().GVCNNghe.headers) === 5 &&
+      webHeaderIndex_(headers, ['Lớp nghề']) === 4 && webHeaderIndex_(headers, ['Trạng thái học nghề']) === 6 &&
+      webHeaderIndex_(headers, ['Giới tính']) < 0) {
+    sheet.insertColumnBefore(5);
+    sheet.getRange(1, 5).setValue('Giới tính');
+  }
+}
+
+function webHomeroomSingleTeacher_(names) {
+  const nonempty = names.filter(Boolean);
+  if (!nonempty.length) return '';
+  const first = nonempty[0].normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+  return nonempty.every(function(name) {
+    return name.normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('vi') === first;
+  }) ? nonempty[0] : '';
+}
+
+function getHomeroomClassInfo(className) {
+  const clean = String(className || '').trim();
+  if (!clean) throw new Error('Vui lòng chọn lớp.');
+  const classInfo = webInfoClass_(clean);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const file = webClassFile_(appConfig_().folders.rosters, clean, 'danh sách lớp ' + clean);
+    settingsAssertFileInRoot_(file);
+    const sheet = webRosterSheet_(file, clean);
+    const values = webFillBlankRosterProfile_(sheet, false);
+    SpreadsheetApp.flush();
+    const students = webRosterStudentsFromRows_(values, classInfo.profession);
+    return {className: clean, teacher: students.length ? students[0].GVCNNghe : '', students: students};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function webHomeroomCellUpdate_(sheetId, rowIndex, columnIndex, value) {
+  return {updateCells: {
+    start: {sheetId: sheetId, rowIndex: rowIndex, columnIndex: columnIndex},
+    rows: [{values: [{userEnteredValue: {stringValue: value}}]}],
+    fields: 'userEnteredValue'
+  }};
+}
+
+function saveHomeroomClassTeacher(payload) {
+  const data = payload || {};
+  const className = String(data.className || '').trim();
+  const requested = String(data.teacherName || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const original = String(data.originalTeacher || '').trim();
+  if (!className) throw new Error('Vui lòng chọn lớp.');
+  if (!requested || requested.length > 150 || /^=/.test(requested)) throw new Error('Họ và tên giáo viên không hợp lệ.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    settingsAssertFileInRoot_(WEB_APP_INFO_ID_);
+    const rosterFile = webClassFile_(appConfig_().folders.rosters, className, 'danh sách lớp ' + className);
+    settingsAssertFileInRoot_(rosterFile);
+    const sheet = webRosterSheet_(rosterFile, className);
+    const values = sheet.getDataRange().getDisplayValues();
+    const headers = values[0] || [];
+    const column = WEB_HOMEROOM_TEACHER_COLUMN_;
+    if (!webHomeroomTeacherColumnValid_(headers)) throw new Error('Cột G trong danh sách lớp ' + className + ' cần có tiêu đề Giáo viên chủ nhiệm.');
+    const nameIndex = webHeaderIndex_(headers, ['Họ và tên', 'Họ tên']);
+    const rows = [];
+    values.forEach(function(row, index) { if (index && String(row[nameIndex] || '').trim()) rows.push(index); });
+    if (!rows.length) throw new Error('Lớp chưa có học sinh để cập nhật giáo viên chủ nhiệm.');
+    const current = webHomeroomSingleTeacher_(rows.map(function(row) { return String(values[row][column] || '').trim(); }));
+    const directory = webSheetByName_(SpreadsheetApp.openById(WEB_APP_INFO_ID_), 'GiaoVien');
+    const teacherRows = directory.getDataRange().getDisplayValues();
+    const nameColumn = webTeacherColumn_(teacherRows[0] || [], 'name');
+    const names = teacherRows.slice(1).map(function(row) { return String(row[nameColumn] || '').trim(); }).filter(Boolean);
+    const requestedKey = webNormalizeKey_(requested);
+    const existing = names.find(function(name) { return name.normalize('NFC') === requested; }) ||
+      (requestedKey && names.find(function(name) { return webNormalizeKey_(name) === requestedKey; }));
+    if (!existing && data.addTeacher !== true) throw new Error('Giáo viên không còn trong danh sách. Hãy tải lại hoặc chọn Khác.');
+    const teacher = existing || requested;
+    if (original !== current && teacher !== current) throw new Error('Giáo viên chủ nhiệm đã thay đổi. Hãy tải lại thông tin lớp trước khi lưu.');
+
+    const classSheetId = sheet.getSheetId();
+    const rosterRequests = rows.filter(function(row) { return values[row][column] !== teacher; }).map(function(row) {
+      return webHomeroomCellUpdate_(classSheetId, row, column, teacher);
+    });
+    const directoryRequests = [];
+    if (!existing) {
+      const directoryId = directory.getSheetId();
+      const row = Math.max(1, directory.getLastRow());
+      const maxRows = directory.getMaxRows();
+      if (row >= maxRows) directoryRequests.push({appendDimension: {sheetId: directoryId, dimension: 'ROWS', length: row + 1 - maxRows}});
+      directoryRequests.push(webHomeroomCellUpdate_(directoryId, row, nameColumn, teacher));
+    }
+    // Danh mục dùng chung. Thêm trước để lần thử lại có thể tái sử dụng tên đã ghi.
+    if (directoryRequests.length) Sheets.Spreadsheets.batchUpdate({requests: directoryRequests}, WEB_APP_INFO_ID_);
+    if (rosterRequests.length) Sheets.Spreadsheets.batchUpdate({requests: rosterRequests}, rosterFile.getId());
+    return {className: className, teacher: teacher};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function webProfileFieldConfig_(field) {
   const fields = {
-    TrangThaiNghe: {headers: ['Trạng thái học nghề'], status: ['Còn học', 'Nghỉ học', 'Không học nghề']},
+    TrangThaiNghe: {headers: ['Trạng thái học nghề'], status: ['Còn học', 'Nghỉ học', 'Không học nghề'], defaultValue: 'Còn học'},
     LopVanHoa: {headers: ['Lớp văn hóa']},
-    TrangThaiVanHoa: {headers: ['Trạng thái học văn hóa'], status: ['Còn học', 'Nghỉ học', 'Không học văn hóa']},
+    TrangThaiVanHoa: {headers: ['Trạng thái học văn hóa'], status: ['Còn học', 'Nghỉ học', 'Không học văn hóa'], defaultValue: 'Còn học'},
     NgaySinh: {headers: ['Ngày Sinh', 'Ngày sinh']},
     CCCD: {headers: ['CCCD'], text: true},
     BHYT: {headers: ['BHYT'], text: true},
@@ -324,14 +504,15 @@ function webMatchStudentRow_(sheet, payload) {
   const nameColumn = webHeaderIndex_(headers, ['Họ và tên', 'Họ tên']);
   const stt = String(payload.studentSTT || '').trim();
   const studentId = String(payload.studentId || '').trim();
-  const studentName = String(payload.studentName || '').trim();
+  const studentName = String(payload.studentName || '').trim().normalize('NFC');
+  if (!stt && !studentId && !studentName) throw new Error('Chưa xác định được học sinh cần sửa.');
   const matches = [];
   for (let index = 1; index < values.length; index++) {
     const row = values[index];
-    const sameSTT = stt && sttColumn >= 0 && String(row[sttColumn] || '').trim() === stt;
-    const sameId = studentId && idColumn >= 0 && String(row[idColumn] || '').trim() === studentId;
-    const sameName = studentName && nameColumn >= 0 && String(row[nameColumn] || '').trim() === studentName;
-    if ((stt && sameSTT) || (!stt && studentId && sameId) || (!stt && !studentId && sameName)) matches.push(index + 1);
+    const sameSTT = !stt || (sttColumn >= 0 && String(row[sttColumn] || '').trim() === stt);
+    const sameId = !studentId || (idColumn >= 0 && String(row[idColumn] || '').trim() === studentId);
+    const sameName = !studentName || (nameColumn >= 0 && String(row[nameColumn] || '').trim().normalize('NFC') === studentName);
+    if (sameSTT && sameId && sameName) matches.push(index + 1);
   }
   if (matches.length !== 1) throw new Error('Không tìm thấy duy nhất học sinh cần sửa trong danh sách lớp.');
   return {row: matches[0], headers: headers};
@@ -343,6 +524,7 @@ function saveStudentProfileField(payload) {
   const field = String(data.field || '').trim();
   const value = String(data.value == null ? '' : data.value).trim();
   if (!className) throw new Error('Lớp không hợp lệ.');
+  if (field === 'GVCNNghe') throw new Error('Hãy cập nhật giáo viên chủ nhiệm cho cả lớp tại mục Chủ nhiệm.');
   if (value.length > 1000) throw new Error('Nội dung không được vượt quá 1000 ký tự.');
 
   const lock = LockService.getScriptLock();
@@ -373,8 +555,12 @@ function saveStudentProfileField(payload) {
     const config = webProfileFieldConfig_(field);
     if (!config) throw new Error('Trường thông tin không được phép chỉnh sửa.');
     let savedValue = value;
+    if (config.choices) {
+      savedValue = value || config.defaultValue;
+      if (!config.choices.includes(savedValue)) throw new Error('Phân nhóm không hợp lệ.');
+    }
     if (config.status) {
-      const wanted = webNormalizeKey_(value);
+      const wanted = webNormalizeKey_(value || config.defaultValue);
       const match = config.status.filter(function(option) { return webNormalizeKey_(option) === wanted; });
       if (match.length !== 1) throw new Error('Trạng thái không hợp lệ.');
       savedValue = match[0];

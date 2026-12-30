@@ -217,6 +217,7 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
   .class-native-select{
     position:absolute !important;
     width:1px !important;height:1px !important;
+    min-width:0 !important;min-height:0 !important;padding:0 !important;
     opacity:0 !important;pointer-events:none !important;
     overflow:hidden !important;
   }
@@ -225,24 +226,28 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
   .class-picker-trigger:disabled{opacity:.58;cursor:default;}
+  .class-picker-trigger[aria-invalid="true"]{outline:2px solid #b54d3e;}
+  #statisticsPrintEditor .sp-control button.class-picker-trigger{width:100%;min-width:0;min-height:58px;padding:16px 40px 16px 48px;border:0;border-radius:16px;background:transparent;color:#192e47;font:600 14px/1.5 'Be Vietnam Pro',sans-serif;}
+  #statisticsPrintEditor #statisticsPrintMessage{text-align:center;}
   .select-wrap .class-picker-trigger{padding-right:32px;}
   #classPickerOverlay{
+    margin:0;border:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;
     align-items:center;
     padding:12px 16px max(16px, env(safe-area-inset-bottom));
     padding-top:max(16px, env(safe-area-inset-top));
   }
+  #classPickerOverlay::backdrop{background:transparent;}
+  body:has(#classPickerOverlay[open]){overflow:hidden;}
   .class-picker-sheet{
     width:min(100%,520px);
-    height:min(88vh,720px);
-    height:min(88dvh,720px);
-    max-height:calc(100vh - 28px);
-    max-height:calc(100dvh - 28px);
+    max-height:min(88vh,720px);
+    max-height:min(88dvh,720px);
     display:flex;flex-direction:column;gap:10px;
   }
   .class-picker-top{display:flex;align-items:center;justify-content:space-between;gap:12px;}
-  .class-picker-top .message-sheet-title{margin:0;text-align:left;}
+  .class-picker-top .message-sheet-title{margin:0;text-align:left;font-size:15px;}
   .class-picker-close{
-    flex:0 0 auto;width:38px;height:38px;border:0;border-radius:50%;
+    flex:0 0 auto;width:42px;height:42px;border:0;border-radius:50%;
     background:#e8eef5;color:var(--navy);font-size:25px;line-height:1;
   }
   .class-picker-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:2px 2px 8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#92979c #f4f6f8;}
@@ -250,15 +255,13 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
   .class-picker-list::-webkit-scrollbar-track{border-radius:8px;background:#f4f6f8;}
   .class-picker-list::-webkit-scrollbar-thumb{border:2px solid #f4f6f8;border-radius:8px;background:#92979c;}
   .class-picker-option{
-    width:100%;min-height:46px;border:1px solid var(--line);border-radius:13px;padding:10px 14px;
-    background:var(--paper);color:var(--ink);text-align:center;
-    font:700 13px 'Be Vietnam Pro',sans-serif;
+    width:100%;min-height:50px;border:1px solid var(--line);border-radius:14px;padding:11px 15px;
+    background:var(--paper);color:var(--ink);text-align:left;flex-shrink:0;
+    font:700 14px 'Be Vietnam Pro',sans-serif;
     line-height:1.35;white-space:normal;overflow-wrap:anywhere;
   }
   .class-picker-option.current{background:var(--teal-soft);border-color:var(--teal);color:#0c6b5c;}
-  .class-picker-list[data-picker-for="teacherSelect"] .class-picker-option,
-  .class-picker-list[data-picker-for="subjectSelect"] .class-picker-option,
-  .class-picker-list[data-picker-for="statsSubjectSelect"] .class-picker-option{text-align:left;}
+  .class-picker-option:focus-visible{outline:2px solid var(--teal);outline-offset:-2px;}
   .class-picker-empty{padding:18px;text-align:center;color:var(--ink-soft);font-size:12px;}
 
   .screen{
@@ -663,18 +666,16 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
   .profile-status.active .profile-status-dot{background:#19a66a;}
   .profile-status.inactive .profile-status-dot{background:#df4f4f;}
   .profile-status.none .profile-status-dot{background:#e1ad28;}
-  .student-profile-editor-sheet{width:min(100%,520px);padding:16px;box-sizing:border-box;}
-  .student-profile-editor-sheet .message-sheet-title{margin:0 0 10px;text-align:left;}
+  #studentProfileEditorOverlay{align-items:center;}
+  #studentProfileEditorOverlay .student-profile-editor-sheet{width:min(100%,520px);padding:16px;box-sizing:border-box;}
   .student-profile-editor-hint{min-height:0;margin:0 2px 9px;color:var(--ink-soft);font-size:11px;line-height:1.45;}
   .student-profile-editor-hint:empty{display:none;}
   .student-profile-editor-sheet .student-note-textarea{flex:0 0 auto;height:140px;min-height:92px;}
-  .student-profile-editor-select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:#f7f9fb;color:var(--ink);font:600 15px 'Be Vietnam Pro',sans-serif;}
-  .student-profile-editor-select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(31,157,139,.12);}
   .student-profile-custom-label{display:block;margin:12px 2px 6px;color:var(--ink-soft);font-size:12px;font-weight:600;}
   .student-profile-custom-label[hidden],
   .student-profile-editor-sheet [hidden]{display:none;}
-  .student-profile-editor-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:7px;}
-  .student-profile-editor-actions .message-choice{margin-top:0;padding:10px 8px;}
+  .student-profile-editor-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .student-profile-editor-actions .message-choice{margin:0;padding:10px 8px;min-height:46px;}
   body.student-profile-open{overflow:hidden;}
 
 
@@ -1045,7 +1046,7 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
     -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   }
   .student-note-textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(31,157,139,.12);}
-  .student-note-status{min-height:16px;margin:5px 2px 0;color:var(--ink-soft);font-size:11px;line-height:1.35;}
+  .student-note-status{min-height:16px;margin:5px 2px 0;color:var(--ink-soft);font-size:11px;line-height:1.35;text-align:center;}
   .student-note-status.error{color:#a13f2f;}
   .student-note-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
   .student-note-actions .message-choice{margin-top:0;padding:10px 8px;}
@@ -1366,6 +1367,7 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
   .stats-field select.stats-select-control{-webkit-appearance:none;appearance:none;width:100%;min-width:0;min-height:46px;border:1px solid var(--line);border-radius:13px;padding:11px 34px 11px 38px;background:var(--card);color:var(--ink);font:600 13px/1.5 'Be Vietnam Pro',sans-serif;text-overflow:ellipsis;box-shadow:0 6px 14px -10px rgba(15,39,67,.18);transition:border-color .15s ease,box-shadow .15s ease;}
   .stats-field select.stats-select-control:focus{outline:none;border-color:#9fb0c2;box-shadow:0 0 0 3px rgba(15,39,67,.1);}
   .stats-field select.stats-select-control:disabled{color:#758397;opacity:.75;cursor:not-allowed;}
+  .stats-select-wrap .class-picker-trigger{box-sizing:border-box;min-height:46px;border-radius:13px;padding-left:38px;padding-right:34px;background:var(--card);box-shadow:0 6px 14px -10px rgba(15,39,67,.18);font-size:13px}
   .stats-page :is(button,select,input,a):focus-visible,.stats-nav-button:focus-visible{outline:3px solid #279884;outline-offset:3px;}
   .stats-print{box-sizing:border-box;width:42px;height:42px;display:inline-grid;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:0;background:#087bd3;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease;}
   .stats-print svg{width:20px;height:20px;stroke:currentColor;}
@@ -1466,4 +1468,284 @@ MỤC LỤC: tìm SECTION: để chuyển nhanh giữa các nhóm.
 .select-wrap:has(#hoursPerSessionSelect) .select-chevron{right:17px;width:16px;height:16px}
 .attendance-custom-person{width:100%;min-width:0;min-height:56px;border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px 17px;font:500 14px 'Be Vietnam Pro',sans-serif;color:var(--ink);box-sizing:border-box}.attendance-custom-person:focus{outline:none;border-color:#708fae;box-shadow:0 0 0 3px #24496d14}.custom-teacher-status{font-size:11px;color:var(--ink-soft)}.custom-teacher-status:empty{display:none}.attendance-custom-person[hidden]{display:none!important}
 [role="status"],.status{text-align:center}
+/* SECTION: CHỦ NHIỆM | Ba bộ chọn xếp dọc theo mẫu phác thảo. */
+.homeroom-page{background:var(--paper);color:var(--ink)}
+.homeroom-page [hidden]{display:none!important}
+.homeroom-header{padding:max(22px,env(safe-area-inset-top)) 20px 24px;background:var(--navy-deep);color:#fff}
+.homeroom-header-inner{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:15px}
+.homeroom-emblem{display:grid;place-items:center;flex:0 0 54px;height:54px;background:#ffffff0d;border:1px solid #ffffff26;border-radius:17px;color:#92d9cd}
+.homeroom-emblem svg{width:29px;height:29px}
+.homeroom-header h1{margin:0;font-size:26px;line-height:1.3;font-weight:800;letter-spacing:-.03em}
+.homeroom-header p{margin:7px 0 0;font-size:10px;line-height:1.7;color:#c4d4e4}
+.homeroom-main{max-width:980px;margin:0 auto;padding:26px 18px calc(112px + env(safe-area-inset-bottom))}
+.homeroom-intro{margin:0 2px 23px}
+.homeroom-eyebrow{margin:0 0 9px;color:#087e83;font-size:10px;font-weight:800;letter-spacing:.14em;line-height:1.7}
+.homeroom-heading-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.homeroom-intro h2{min-width:0;margin:0;font-size:clamp(18px,5.4vw,27px);line-height:1.35;letter-spacing:-.025em}
+.homeroom-save{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;min-width:132px;min-height:44px;padding:11px 12px;border:1px solid #087e83;border-radius:12px;background:#087e83;color:#fff;font:700 11px/1.5 'Be Vietnam Pro',sans-serif;text-align:center;cursor:pointer}
+.homeroom-save svg{width:17px;height:17px;flex:0 0 17px}
+.homeroom-save:disabled{opacity:.55;cursor:not-allowed}
+.homeroom-save[aria-busy="true"]{opacity:.85;cursor:wait}
+.homeroom-save[aria-busy="true"] svg{display:none}
+.homeroom-save[aria-busy="true"]::before{content:'';width:13px;height:13px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:homeroom-spin .8s linear infinite}
+.homeroom-save[data-state="error"]{background:#a23e31;border-color:#a23e31}
+@keyframes homeroom-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.homeroom-save[aria-busy="true"]::before{animation:none}}
+.homeroom-intro>p:last-child{margin:9px 0 0;font-size:12px;color:var(--ink-soft);line-height:1.8}
+.homeroom-selectors{display:flex;flex-direction:column;gap:23px;min-width:0;padding:24px 20px;background:var(--card);border:1px solid var(--line);border-radius:21px;box-shadow:0 6px 24px -18px #12223835}
+.homeroom-field{display:flex;flex-direction:column;gap:9px;min-width:0}
+.homeroom-field>label{padding-left:3px;font-size:12px;font-weight:700;line-height:1.5;color:var(--navy)}
+.homeroom-field .select-wrap{min-width:0}
+.homeroom-field .filter-select{width:100%;min-width:0;min-height:58px;padding:16px 43px 16px 48px;border:1px solid var(--line);border-radius:15px;background:#fff;color:var(--ink);font:600 14px/1.6 'Be Vietnam Pro',sans-serif;box-shadow:0 5px 14px -11px #12223835;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.homeroom-field .select-icon{left:16px;width:21px;height:21px;color:var(--navy)}
+.homeroom-field .select-chevron{right:17px;width:15px;height:15px;color:var(--navy)}
+.homeroom-field .filter-select:disabled{color:#8190a0;background:#f8fafc;cursor:wait;opacity:.8}
+.homeroom-field .select-wrap:focus-within{transform:none}
+.homeroom-page button:focus-visible,.homeroom-page select:focus-visible{outline:3px solid #279884;outline-offset:3px}
+.homeroom-load-status{font-size:12px;line-height:1.8;color:var(--ink-soft);overflow-wrap:anywhere;text-align:center}
+.homeroom-load-status[data-error="true"]{color:#a23e31}
+.homeroom-retry{align-self:center;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;font:600 12px 'Be Vietnam Pro',sans-serif;color:var(--navy);cursor:pointer}
+.homeroom-preview{margin-top:20px;padding:18px 20px 22px;border:1px solid var(--line);border-radius:21px;background:#ffffffb8}
+.homeroom-preview-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.homeroom-preview-label{font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--ink-soft)}
+.homeroom-preview-badge{padding:5px 9px;border-radius:7px;background:#e3f1ee;color:#187965;font-size:9px;font-weight:600;line-height:1.5}
+.homeroom-preview-body{padding:25px 0 8px;text-align:center}
+.homeroom-preview-icon{display:grid;place-items:center;width:49px;height:49px;margin:0 auto 13px;border:1px solid #d6e6e7;border-radius:15px;background:#eef6f5;color:#338a84}
+.homeroom-preview-icon svg{width:25px;height:25px}
+.homeroom-preview h3{margin:0;font-size:16px;line-height:1.6;color:var(--navy)}
+.homeroom-preview-body p{max-width:560px;margin:7px auto 0;font-size:12px;line-height:1.9;color:var(--ink-soft);overflow-wrap:anywhere}
+.homeroom-context{display:flex;gap:8px;flex-wrap:wrap;margin:17px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.homeroom-context span{max-width:100%;padding:6px 10px;border-radius:8px;background:#ecf1f6;color:#4c627a;font-size:10px;line-height:1.7;overflow-wrap:anywhere}
+#bottomNav .homeroom-nav-button{border:0;padding:0;background:transparent;font-family:inherit;line-height:normal}
+@media(min-width:640px){.homeroom-header{padding:27px 28px}.homeroom-header h1{font-size:30px}.homeroom-header p{font-size:11px}.homeroom-main{padding-top:33px;padding-left:28px;padding-right:28px}.homeroom-intro h2{font-size:31px}.homeroom-selectors{padding:29px 30px;gap:25px}.homeroom-field>label{font-size:13px}.homeroom-field .filter-select{min-height:60px;font-size:15px}.homeroom-preview{padding:22px 30px 26px}.homeroom-preview-label,.homeroom-preview-badge{font-size:10px}}
+
+.homeroom-teacher-card {
+  gap: 14px;
+  margin-top: 14px;
+}
+.homeroom-teacher-other {
+  gap: 6px;
+}
+.homeroom-teacher-other input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 13px;
+}
+.homeroom-teacher-other input:focus-visible {
+  outline: 3px solid #279884;
+  outline-offset: 2px;
+}
+.homeroom-class-info {
+  margin-top: 18px;
+}
+.homeroom-class-info > .homeroom-retry {
+  display: block;
+  margin: 10px auto 0;
+}
+.homeroom-profile {
+  display: grid;
+  gap: 12px;
+}
+.homeroom-profile > .eyebrow {
+  margin: 0 2px;
+}
+.homeroom-student-card,
+.homeroom-profile-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 6px 24px -18px #12223835;
+}
+.homeroom-student-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 20px);
+  padding: clamp(14px, 3vw, 23px);
+}
+.homeroom-student-avatar {
+  width: clamp(52px, 18vw, 98px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: clamp(13px, 4vw, 20px);
+  font-size: clamp(20px, 6vw, 34px);
+}
+.homeroom-student-details h4 {
+  margin: 0;
+  font-size: clamp(17px, 4.2vw, 23px);
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.homeroom-student-details p {
+  margin: 4px 0 7px;
+  color: var(--ink-soft);
+  font-size: clamp(11px, 2.6vw, 14px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.homeroom-student-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.homeroom-student-id {
+  min-width: 0;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #e4ecf5;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.homeroom-student-list {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 5px 9px;
+  border: 1px solid #cbd8e5;
+  border-radius: 10px;
+  background: #f3f7fb;
+  color: var(--navy);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.homeroom-student-list svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+}
+.homeroom-profile-panel h4 {
+  margin: 0;
+  padding: 13px clamp(13px, 3vw, 23px);
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(15px, 3vw, 18px);
+  font-weight: 800;
+  line-height: 1.5;
+}
+.homeroom-profile-fields {
+  padding: 4px clamp(13px, 3vw, 23px) 9px;
+}
+.homeroom-profile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 17px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(12px, 2.7vw, 15px);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.homeroom-profile-row:last-child {
+  border-bottom: 0;
+}
+.homeroom-profile-row .k {
+  color: var(--ink-soft);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.homeroom-profile-row .v {
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.homeroom-profile-row .profile-edit-icon {
+  justify-self: end;
+  font-size: 17px;
+}
+.homeroom-header-inner > div:nth-of-type(1) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.homeroom-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.homeroom-header-action {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 54px;
+  min-height: 48px;
+  padding: 3px;
+  border: 1px solid #ffffff42;
+  border-radius: 12px;
+  background: #ffffff0c;
+  color: #fff;
+  font: 650 10px/1.2 'Be Vietnam Pro',sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.homeroom-header-action svg { width: 19px; height: 19px; }
+.homeroom-header-action:hover { background: #ffffff1d; }
+.homeroom-header-action:focus-visible { outline: 3px solid #92d9cd; outline-offset: 3px; }
+.homeroom-student-card { touch-action: pan-y pinch-zoom; user-select: none; }
+.homeroom-student-card:focus-visible { outline: 3px solid #279884; outline-offset: 3px; }
+.student-profile-editor-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  gap: 11px;
+}
+.student-profile-editor-sheet .class-picker-list { flex: 0 0 auto; }
+.student-profile-editor-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 16px/1.5 'Be Vietnam Pro',sans-serif;
+}
+.student-profile-editor-input[type="date"] { appearance: auto; }
+.student-profile-editor-input:focus-visible { outline: 3px solid #279884; outline-offset: 2px; }
+.student-profile-editor-input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
+.student-profile-editor-sheet .student-note-status { margin: 0; }
+.student-profile-editor-sheet .student-note-status:empty { display: none; }
+@media(max-width:380px) {
+  .homeroom-header { padding-left: 14px; padding-right: 14px; }
+  .homeroom-header-inner { gap: 9px; }
+  .homeroom-emblem { flex-basis: 42px; height: 42px; border-radius: 13px; }
+  .homeroom-header h1 { font-size: 21px; }
+  .homeroom-header-actions { gap: 10px; }
+  .homeroom-header-action { width: 47px; }
+}
+@media (hover: hover) {
+  .homeroom-profile-row:hover { background: #f6f9fb; }
+}
 </style>

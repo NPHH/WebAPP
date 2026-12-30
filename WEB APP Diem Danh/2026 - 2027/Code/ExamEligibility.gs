@@ -245,6 +245,32 @@ function saveEligibilityRowHeight(payload) {
   return {saved:true,revision:saved.revision,height:height,sheet:sheet.getName()};
 }
 
+// Temporary PDF copies stay in the feature's class folder and never become saved reports.
+function eligibilityWithTemporaryExport_(source,folder,name,work) {
+  settingsAssertFileInRoot_(source);
+  settingsAssertFileInRoot_(folder);
+  const copy=source.makeCopy('[TAM-DKDT] '+Utilities.getUuid()+' – '+name,folder);
+  try {
+    const parents=copy.getParents(), folderId=folder.getId();
+    let inFolder=false;
+    while(parents.hasNext()){
+      if(parents.next().getId()!==folderId)throw new Error('Tệp xuất tạm không nằm trong đúng thư mục điều kiện dự thi.');
+      inFolder=true;
+    }
+    if(!inFolder)throw new Error('Tệp xuất tạm không có thư mục đích.');
+    return work(copy);
+  } finally {
+    copy.setTrashed(true);
+    if(!copy.isTrashed())throw new Error('Chưa dọn được tệp xuất tạm '+copy.getId()+'. Hãy thử lại.');
+  }
+}
+function eligibilityExportBlob_(book,format) {
+  const mime=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
+  const url='https://docs.google.com/spreadsheets/d/'+book.getId()+'/export?format='+format+(format==='pdf'?'&size=A4&portrait=true&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=false&fzr=false&top_margin=0.59&bottom_margin=0.59&left_margin=0.79&right_margin=0.39':'');
+  const response=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+  if(response.getResponseCode()!==200||response.getBlob().getContentType().indexOf(mime)<0)throw new Error('Không xuất được bản in từ Sheet.');
+  return response.getBlob();
+}
 function exportEligibilityReport(payload) {
   const p=payload||{};
   webInfoClass_(p.className);
@@ -266,21 +292,20 @@ function exportEligibilityReport(payload) {
     rows.forEach(function(row){meta[row-1]=Object.assign({},meta[row-1],{pixelSize:height});});
     return {html:eligibilityRegionHtml_(grid.sheets[0],last,grid.properties.spreadsheetTheme,columns),studentRows:rows,kind:p.kind,printLayout:eligibilityPrintLayout_(p.kind)};
   }
-  // Keep every tab and its formatting in the workbook named ID_LOP – ID_MH.
-  const copy=source.makeCopy('Bản xuất '+name,folder);
-  try {
+  // XLSX row heights are patched in memory: exporting needs no Drive copy or XLSX file.
+  if(p.format==='xlsx'){
+    const book=SpreadsheetApp.openById(source.getId());
+    const rowHeights=eligibilityExcelRowHeightMap_(book,SpreadsheetApp.openById(settingsTemplateFile_('eligibility').getId()),p.subjectId,height,p.rowHeightEnabled===true);
+    const output=eligibilitySetXlsxRowHeights_(eligibilityExportBlob_(book,'xlsx'),rowHeights);
+    return {base64:Utilities.base64Encode(output.getBytes()),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename:name+'.xlsx'};
+  }
+  return eligibilityWithTemporaryExport_(source,folder,name,function(copy){
     const book=SpreadsheetApp.openById(copy.getId());
-    const excelRowHeights=p.format==='xlsx'?eligibilityExcelRowHeightMap_(book,SpreadsheetApp.openById(settingsTemplateFile_('eligibility').getId()),p.subjectId,height,p.rowHeightEnabled===true):null;
-    if(p.format==='pdf') ['DDK','KDDK','KT1','KT2'].forEach(function(kind){const sheet=book.getSheetByName(eligibilitySheetName_(p.subjectId,kind));if(sheet)eligibilityPrintRows_(sheet,kind).forEach(function(row){sheet.setRowHeightsForced(row,1,height);});});
+    ['DDK','KDDK','KT1','KT2'].forEach(function(kind){const sheet=book.getSheetByName(eligibilitySheetName_(p.subjectId,kind));if(sheet)eligibilityPrintRows_(sheet,kind).forEach(function(row){sheet.setRowHeightsForced(row,1,height);});});
     SpreadsheetApp.flush();
-    const mime=p.format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
-    const url='https://docs.google.com/spreadsheets/d/'+book.getId()+'/export?format='+p.format+(p.format==='pdf'?'&size=A4&portrait=true&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=false&fzr=false&top_margin=0.59&bottom_margin=0.59&left_margin=0.79&right_margin=0.39':'');
-    const response=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
-    if(response.getResponseCode()!==200||response.getBlob().getContentType().indexOf(mime)<0)throw new Error('Không xuất được bản in từ Sheet.');
-    let output=response.getBlob();
-    if(p.format==='xlsx')output=eligibilitySetXlsxRowHeights_(output,excelRowHeights);
-    return {base64:Utilities.base64Encode(output.getBytes()),mimeType:mime,filename:name+'.'+p.format};
-  } finally {copy.setTrashed(true);}
+    const output=eligibilityExportBlob_(book,'pdf');
+    return {base64:Utilities.base64Encode(output.getBytes()),mimeType:'application/pdf',filename:name+'.pdf'};
+  });
 }
 
 // Millimetres read independently from each tab of 00-Mau/07 - Du Dieu Kien.xlsx.
@@ -331,25 +356,29 @@ function eligibilityRegionHtml_(sheet, lastRow, theme, columnCount) {
   return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>'+escape(sheet.properties.title)+'</title><style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;padding:16px;background:white}table{border-collapse:collapse;table-layout:fixed;width:'+width+'px}td{padding:2px 3px;overflow:hidden}tr{break-inside:avoid}@media print{body{padding:15mm 10mm 15mm 20mm}html{zoom:'+((180 * 96 / 25.4)/Math.max(1,width))+'}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><table aria-label="Vùng sheet A1:'+lastRow+'"><colgroup>'+cols+'</colgroup><tbody>'+body+'</tbody></table></body></html>';
 }
 
-// Called under saveEligibilityBook's script lock. Only column B is appended.
+// Called under the saving action's script lock. Append only the resolved name
+// column after the last used row; a blank name in another record is not a slot.
 function eligibilityTeacherSheet_() {
   const file=DriveApp.getFileById(WEB_APP_INFO_ID_);settingsAssertFileInRoot_(file);
-  const sheet=SpreadsheetApp.openById(WEB_APP_INFO_ID_).getSheetByName('GiaoVien');
-  if(!sheet)throw new Error('Không tìm thấy INFO/GiaoVien.');return sheet;
+  return webSheetByName_(SpreadsheetApp.openById(WEB_APP_INFO_ID_), 'GiaoVien');
+}
+function eligibilityTeacherData_() {
+  const sheet=eligibilityTeacherSheet_(), rows=sheet.getDataRange().getDisplayValues();
+  return {sheet:sheet, rows:rows, column:webTeacherColumn_(rows[0] || [], 'name')};
 }
 function eligibilityTeacherNames_() {
-  const sheet=eligibilityTeacherSheet_();
-  return sheet.getRange(1,2,Math.max(sheet.getLastRow(),1),1).getDisplayValues().slice(1).map(function(r){return String(r[0]||'').trim();}).filter(Boolean);
+  const data=eligibilityTeacherData_();
+  return data.rows.slice(1).map(function(r){return String(r[data.column]||'').trim();}).filter(Boolean);
 }
 function eligibilityAppendTeacherNames_(settings) {
-  const sheet=eligibilityTeacherSheet_(), rows=sheet.getRange(1,2,Math.max(sheet.getLastRow(),1),1).getDisplayValues();
-  const names=rows.slice(1).map(function(r){return String(r[0]||'').trim();}).filter(Boolean);
+  const data=eligibilityTeacherData_(), sheet=data.sheet;
+  const names=data.rows.slice(1).map(function(r){return String(r[data.column]||'').trim();}).filter(Boolean);
   const key=function(v){return String(v).normalize('NFC').replace(/\s+/g,' ').trim().toLocaleLowerCase('vi');};
   const seen=new Set(names.map(key)), added=[];
   ['teacher','invigilator1','invigilator2','signer'].forEach(function(k){const name=String(settings[k]||'').replace(/\s+/g,' ').trim();if(name&&!seen.has(key(name))){seen.add(key(name));added.push(name);}});
-  if(added.length){let last=rows.length;while(last>1&&!String(rows[last-1][0]||'').trim())last--;
-    const start=last+1;if(start+added.length-1>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),start+added.length-1-sheet.getMaxRows());
-    const range=sheet.getRange(start,2,added.length,1);range.setNumberFormat('@');range.setValues(added.map(function(n){return [n];}));SpreadsheetApp.flush();
+  if(added.length){
+    const start=Math.max(sheet.getLastRow(),1)+1;if(start+added.length-1>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),start+added.length-1-sheet.getMaxRows());
+    const range=sheet.getRange(start,data.column+1,added.length,1);range.setNumberFormat('@');range.setValues(added.map(function(n){return [n];}));SpreadsheetApp.flush();
     const actual=range.getDisplayValues();added.forEach(function(n,i){if(actual[i][0]!==n)throw new Error('Đọc lại tên giáo viên bổ sung không khớp.');});
   }
   return names.concat(added);

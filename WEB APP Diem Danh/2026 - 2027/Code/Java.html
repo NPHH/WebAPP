@@ -169,6 +169,9 @@ let studentNoteTarget = null;
 let studentProfileTarget = null;
 let studentProfileBusy = false;
 const STUDENT_ROLE_CHOICES = ['Lớp trưởng', 'Lớp phó', 'Tổ trưởng', 'Tổ phó', 'Tổ viên'];
+const STUDENT_GROUP_NGHE_CHOICES = ['-', 'Tổ 1', 'Tổ 2', 'Tổ 3', 'Tổ 4'];
+const HOMEROOM_PROFILE_NUMERIC_FIELDS = new Set(['CCCD', 'BHYT', 'SDT_Cha', 'SDT_Me']);
+let homeroomSwipePointer = null;
 let attendanceWarmupTimer = null;
 let attendanceWarmupKey = '';
 let absenceStatsTimer = null;
@@ -185,35 +188,62 @@ let absenceStatsLoadedAt = 0;
  */
 /* SECTION: 01 | BỘ CHỌN LỚP */
 function setupClassPickers() {
-  ['classSelect', 'teacherSelect', 'subjectSelect', 'statsSubjectSelect', 'hoursPerSessionSelect', 'faceClassSelect', 'avatarClassSelect'].forEach(function(selectId) {
-    const select = document.getElementById(selectId);
-    if (!select || select.dataset.customClassPicker === '1') return;
-    select.dataset.customClassPicker = '1';
-    select.classList.add('class-native-select');
-
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = (select.closest('.select-wrap') ? 'filter-select ' : 'face-select ') + 'class-picker-trigger';
-    trigger.setAttribute('aria-haspopup', 'dialog');
-    trigger.setAttribute('aria-expanded', 'false');
-    trigger.dataset.classPickerFor = selectId;
-    select.insertAdjacentElement('afterend', trigger);
-
-    trigger.addEventListener('click', function() { openClassPicker(selectId); });
-    select.addEventListener('change', function() { syncClassPickerTrigger(select); });
-    new MutationObserver(function() { syncClassPickerTrigger(select); }).observe(select, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['disabled']
-    });
-    syncClassPickerTrigger(select);
-  });
+  ['classSelect', 'teacherSelect', 'subjectSelect', 'hoursPerSessionSelect', 'faceClassSelect', 'avatarClassSelect',
+    'importDepartment', 'importClass', 'exportClassSelect', 'exportReportSelect', 'exportEligibilitySubject',
+    'statsClassSelect', 'statsSubjectSelect', 'statsMonthSelect', 'statsRiskFilter',
+    'homeroomClassSelect', 'homeroomTeacherSelect', 'homeroomContentSelect'].forEach(bindClassPicker);
 
   document.getElementById('closeClassPicker').addEventListener('click', closeClassPicker);
-  document.getElementById('classPickerOverlay').addEventListener('click', function(event) {
+  const overlay = document.getElementById('classPickerOverlay');
+  overlay.addEventListener('click', function(event) {
     if (event.target === this) closeClassPicker();
   });
+  overlay.addEventListener('cancel', function(event) {
+    event.preventDefault();
+    closeClassPicker();
+  });
+}
+
+function bindClassPicker(selectId) {
+  const select = document.getElementById(selectId);
+  if (!select || select.dataset.customClassPicker === '1') return;
+  select.dataset.customClassPicker = '1';
+  select.classList.add('class-native-select');
+  select.tabIndex = -1;
+  select.setAttribute('aria-hidden', 'true');
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = (select.closest('.select-wrap') ? 'filter-select ' : 'face-select ') + 'class-picker-trigger';
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.id = select.id + 'Trigger';
+  trigger.setAttribute('aria-controls', 'classPickerOverlay');
+  const label = select.labels?.[0];
+  if (label) {
+    label.htmlFor = trigger.id;
+    if (!label.contains(select)) {
+      label.id ||= select.id + 'Label';
+      trigger.setAttribute('aria-labelledby', label.id + ' ' + trigger.id);
+    }
+  }
+  trigger.dataset.classPickerFor = selectId;
+  select.insertAdjacentElement('afterend', trigger);
+
+  trigger.addEventListener('click', function() { openClassPicker(selectId); });
+  select.addEventListener('invalid', function(event) {
+    event.preventDefault();
+    trigger.setAttribute('aria-invalid', 'true');
+    trigger.focus();
+  });
+  select.addEventListener('change', function() { syncClassPickerTrigger(select); });
+  new MutationObserver(function() { syncClassPickerTrigger(select); }).observe(select, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disabled']
+  });
+  syncClassPickerTrigger(select);
 }
 
 function syncClassPickerTrigger(select) {
@@ -227,6 +257,7 @@ function syncClassPickerTrigger(select) {
     ? (select.id === 'hoursPerSessionSelect' ? 'Số giờ học: ' + optionText : displayText)
     : 'Chọn lớp';
   trigger.disabled = Boolean(select.disabled);
+  if (select.validity.valid) trigger.removeAttribute('aria-invalid');
   trigger.setAttribute('aria-label', select.id === 'statsSubjectSelect'
     ? 'Môn học / Mô-đun: ' + trigger.textContent
     : trigger.textContent);
@@ -268,10 +299,26 @@ function openClassPicker(selectId) {
     classSelect: 'Chọn lớp',
     teacherSelect: 'Chọn giáo viên',
     subjectSelect: 'Chọn môn học',
-    statsSubjectSelect: 'Chọn môn học',
     hoursPerSessionSelect: 'Số giờ học',
     faceClassSelect: 'Chọn lớp',
-    avatarClassSelect: 'Chọn lớp'
+    avatarClassSelect: 'Chọn lớp',
+    importDepartment: 'Chọn khoa',
+    importClass: 'Chọn lớp',
+    exportClassSelect: 'Chọn lớp',
+    exportReportSelect: 'Chọn loại dữ liệu',
+    exportEligibilitySubject: 'Chọn môn học',
+    statsClassSelect: 'Chọn lớp thống kê',
+    statsSubjectSelect: 'Chọn môn học / Mô-đun',
+    statsMonthSelect: 'Chọn tháng',
+    statsRiskFilter: 'Lọc tình trạng học sinh',
+    statisticsPrintDepartment: 'Chọn khoa',
+    statisticsPrintDepartmentSignerChoice: 'Chọn người ký khoa',
+    statisticsPrintTeacherChoice: 'Chọn giáo viên ký tên',
+    statisticsPrintDateMode: 'Ngày ký báo cáo',
+    homeroomClassSelect: 'Chọn lớp',
+    homeroomTeacherSelect: 'Chọn giáo viên chủ nhiệm',
+    homeroomContentSelect: 'Chọn nội dung',
+    homeroomStudentSelect: 'Chọn học sinh'
   };
   const pickerTitle = pickerTitles[selectId] || 'Chọn nội dung';
   document.getElementById('classPickerTitle').textContent = pickerTitle;
@@ -279,15 +326,19 @@ function openClassPicker(selectId) {
   list.dataset.pickerFor = selectId;
   list.innerHTML = '';
 
-  const options = Array.from(select.options).filter(function(option) { return Boolean(option.value); });
+  const options = Array.from(select.options).filter(function(option) {
+    return !option.disabled && (Boolean(option.value) || selectId.indexOf('homeroom') === 0);
+  });
   options.forEach(function(option) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'class-picker-option' + (option.value === select.value && selectId !== 'statsSubjectSelect' ? ' current' : '');
+    button.className = 'class-picker-option' + (option.selected ? ' current' : '');
+    button.setAttribute('aria-pressed', String(option.selected));
     button.textContent = selectId === 'statsSubjectSelect'
       ? sentenceCasePickerLabel(option.textContent)
       : option.textContent;
     button.addEventListener('click', function() {
+      if (select.disabled || option.disabled || !select.contains(option)) { closeClassPicker(); return; }
       if (selectId === 'teacherSelect' && option.value === '__other_teacher__') {
         select.value='';
         const custom=ensureAttendanceTeacherInput();custom.value='';custom.hidden=false;custom.disabled=false;
@@ -299,7 +350,10 @@ function openClassPicker(selectId) {
       select.value = option.value;
       syncClassPickerTrigger(select);
       closeClassPicker();
-      if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+      if (changed) {
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     });
     list.appendChild(button);
   });
@@ -308,12 +362,17 @@ function openClassPicker(selectId) {
   const overlay = document.getElementById('classPickerOverlay');
   const trigger = document.querySelector('[data-class-picker-for="' + selectId + '"]');
   if (trigger) trigger.setAttribute('aria-expanded', 'true');
+  if (selectId === 'homeroomStudentSelect') document.getElementById('homeroomStudentListButton')?.setAttribute('aria-expanded', 'true');
   overlay.classList.add('show');
   overlay.setAttribute('aria-hidden', 'false');
+  overlay.showModal?.();
+  list.scrollTop = 0;
+  (list.querySelector('.current') || list.querySelector('button'))?.focus();
 }
 
 function closeClassPicker() {
   const overlay = document.getElementById('classPickerOverlay');
+  if (overlay.open) overlay.close();
   overlay.classList.remove('show');
   overlay.setAttribute('aria-hidden', 'true');
   const select = activeClassPickerSelect;
@@ -321,6 +380,10 @@ function closeClassPicker() {
   if (trigger) {
     trigger.setAttribute('aria-expanded', 'false');
     trigger.focus();
+  }
+  if (select && select.id === 'homeroomStudentSelect') {
+    const button = document.getElementById('homeroomStudentListButton');
+    if (button) { button.setAttribute('aria-expanded', 'false'); button.focus(); }
   }
   activeClassPickerSelect = null;
 }
@@ -479,6 +542,7 @@ function restoreOtherSubjectPreference(className) {
 /* SECTION: 03 | TẢI CẤU HÌNH / LỚP / GIÁO VIÊN / HỌC SINH */
 function loadAppConfig() {
   setAppLoadNotice('');
+  setHomeroomReading('classes', true);
   // Hiện danh sách đã dùng gần nhất ngay, không bắt người dùng nhìn ô tải trống
   // trong lúc Apps Script khởi động và kiểm tra lại INFO ở nền.
   try {
@@ -503,6 +567,7 @@ function loadAppConfig() {
   runAppReadWithTimeout(function(success, failure) {
     google.script.run.withSuccessHandler(success).withFailureHandler(failure).getAppConfig();
   }, function(config) {
+      setHomeroomReading('classes', false);
       const classes = config.classes || [];
       const selectedClass = document.getElementById('classSelect').value || readUiPreference(STORAGE_DEFAULT_CLASS);
       fillSelect('classSelect', classes, 'Chọn lớp');
@@ -520,6 +585,7 @@ function loadAppConfig() {
         showNoStudent(classes.length ? 'Chọn lớp để tải học sinh' : 'Chưa có lớp được cấu hình');
       }
     }, function(error) {
+      setHomeroomReading('classes', false);
       // Không xóa lớp đã tải được từ bộ nhớ trình duyệt nếu INFO tạm thời lỗi.
       if (!currentClassName) showNoStudent('Không tải được danh sách lớp');
       setAppLoadNotice('Chưa tải được danh sách lớp. ' + getErrorMessage(error));
@@ -890,12 +956,12 @@ function showStudent(index, direction) {
     setText('contactMotherName', student.TenMe || '—');
     setText('profileGVCNNghe', student.GVCNNghe || '—');
     setText('profileLopNghe', student.LopNghe || '—');
-    setProfileStatus('profileTrangThaiNghe', student.TrangThaiNghe, 'vocational');
-    setText('profilePhanNhomNghe', String(student.PhanNhomNghe || '').trim());
+    setProfileStatus('profileTrangThaiNghe', student.TrangThaiNghe || 'Còn học', 'vocational');
+    setText('profilePhanNhomNghe', String(student.PhanNhomNghe || '-').trim());
     setText('profileChucVuNghe', String(student.ChucVuNghe || '').trim() || 'Tổ viên');
     setText('profileGVCNVanHoa', student.GVCNVanHoa || '—');
     setText('profileLopVanHoa', student.LopVanHoa || '—');
-    setProfileStatus('profileTrangThaiVanHoa', student.TrangThaiVanHoa, 'cultural');
+    setProfileStatus('profileTrangThaiVanHoa', student.TrangThaiVanHoa || 'Còn học', 'cultural');
     setText('profilePhanNhomVanHoa', String(student.PhanNhomVanHoa || '').trim());
     setText('profileChucVuVanHoa', String(student.ChucVuVanHoa || '').trim() || 'Tổ viên');
     setText('profileBirthDate', student.NgaySinh || '—');
@@ -960,34 +1026,30 @@ function isStudentRoleField(field) {
   return field === 'ChucVuNghe' || field === 'ChucVuVanHoa';
 }
 
-function updateStudentProfileCustomRole() {
-  const custom = studentProfileTarget && isStudentRoleField(studentProfileTarget.field) &&
-    document.getElementById('studentProfileEditorSelect').value === '__custom__';
-  document.getElementById('studentProfileCustomLabel').hidden = !custom;
-  document.getElementById('studentProfileEditorText').hidden = !custom;
-  if (custom) document.getElementById('studentProfileEditorText').focus();
-}
-
-function openStudentProfileEditor(row) {
-  if (!students.length || studentProfileBusy || !row) return;
-  const student = students[currentStudentIndex];
-  const field = String(row.dataset.profileField || '');
+function openStudentProfileEditor(row, homeroom) {
+  if (studentProfileBusy || !row) return;
+  const roster = homeroom && homeroomView.classInfoData;
+  const student = homeroom ? roster?.students[homeroomView.studentIndex] : students[currentStudentIndex];
+  const field = String((homeroom ? row.dataset.homeroomProfileField : row.dataset.profileField) || '');
   if (!student || !field) return;
   const key = row.querySelector('.k');
   const label = key ? key.textContent.trim() : 'Thông tin học sinh';
   studentProfileTarget = {
-    className: currentClassName,
+    roster: roster || null,
+    className: homeroom ? roster.className : currentClassName,
     studentSTT: String(student.STT || '').trim(),
     studentId: String(student.MSSV || '').trim(),
     studentName: String(student.HoVaTen || '').trim(),
     field: field,
-    label: label,
-    value: String(student[field] || '')
+    value: String(student[field] || ''),
+    student: student,
+    row: row
   };
 
   const overlay = document.getElementById('studentProfileEditorOverlay');
   const input = document.getElementById('studentProfileEditorText');
-  const select = document.getElementById('studentProfileEditorSelect');
+  const list = document.getElementById('studentProfileEditorChoices');
+  const multiline = document.getElementById('studentProfileEditorMultiline');
   const title = document.getElementById('studentProfileEditorTitle');
   const hint = document.getElementById('studentProfileEditorHint');
   const customLabel = document.getElementById('studentProfileCustomLabel');
@@ -995,46 +1057,83 @@ function openStudentProfileEditor(row) {
     TrangThaiNghe: ['Còn học', 'Nghỉ học', 'Không học nghề'],
     TrangThaiVanHoa: ['Còn học', 'Nghỉ học', 'Không học văn hóa']
   };
+  const groupChoices = field === 'PhanNhomNghe' ? STUDENT_GROUP_NGHE_CHOICES : null;
+  const isDate = field === 'NgaySinh';
+  const isNumeric = HOMEROOM_PROFILE_NUMERIC_FIELDS.has(field);
   title.textContent = 'Chỉnh sửa ' + label.toLowerCase();
   hint.textContent = field === 'LopNghe'
     ? 'Nghề là thông tin chung của cả lớp; thay đổi sẽ áp dụng cho toàn bộ lớp.'
     : '';
   input.setAttribute('aria-label', label);
-  input.placeholder = isStudentRoleField(field) ? 'Nhập chức vụ khác...' : 'Nhập thông tin...';
   input.value = '';
+  input.type = isDate ? 'date' : 'text';
+  input.inputMode = isNumeric ? 'numeric' : 'text';
+  input.maxLength = isNumeric ? (field === 'CCCD' ? 12 : 15) : 1000;
+  input.placeholder = isDate ? '' : isNumeric ? 'Chỉ nhập chữ số' :
+    isStudentRoleField(field) ? 'Nhập chức vụ khác...' : 'Nhập thông tin...';
   customLabel.hidden = true;
-  select.setAttribute('aria-label', label);
-  document.getElementById('studentProfileEditorStatus').textContent = '';
-  document.getElementById('studentProfileEditorStatus').className = 'student-note-status';
+  const status = document.getElementById('studentProfileEditorStatus');
+  status.textContent = '';
+  status.className = 'student-note-status';
   const roleField = isStudentRoleField(field);
-  const choices = roleField ? STUDENT_ROLE_CHOICES : statuses[field];
+  const choices = groupChoices || (roleField ? STUDENT_ROLE_CHOICES : statuses[field]);
+  const isMultiline = field === 'DiaChi' || field === 'GhiChu';
+  list.replaceChildren();
+  list.hidden = !choices;
+  multiline.hidden = !isMultiline;
+  multiline.setAttribute('aria-label', label);
+  multiline.value = isMultiline ? studentProfileTarget.value : '';
+  input.hidden = isMultiline || Boolean(choices);
   if (choices) {
-    input.hidden = true;
-    select.hidden = false;
-    select.innerHTML = '';
-    if (!roleField) select.appendChild(new Option('Chọn trạng thái', ''));
-    choices.forEach(function(option) { select.appendChild(new Option(option, option)); });
-    if (roleField) {
-      select.appendChild(new Option('Khác', '__custom__'));
-      const value = studentProfileTarget.value.trim() || 'Tổ viên';
-      select.value = choices.indexOf(value) >= 0 ? value : '__custom__';
-      input.value = select.value === '__custom__' ? value : '';
-      updateStudentProfileCustomRole();
-    } else select.value = studentProfileTarget.value;
-  } else {
-    select.hidden = true;
-    input.hidden = false;
-    input.value = studentProfileTarget.value;
+    const value = studentProfileTarget.value.trim() || (roleField ? 'Tổ viên' : choices[0]);
+    const initial = choices.includes(value) ? value : roleField ? '__custom__' : choices[0];
+    if (initial === '__custom__') input.value = value;
+    function chooseProfileOption(selected) {
+      studentProfileTarget.choice = selected;
+      for (const button of list.children) {
+        button.classList.toggle('current', button.value === selected);
+        button.setAttribute('aria-pressed', String(button.value === selected));
+      }
+      status.textContent = '';
+      customLabel.hidden = input.hidden = selected !== '__custom__';
+      if (!input.hidden) input.focus();
+    }
+    for (const option of roleField ? choices.concat('__custom__') : choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'class-picker-option';
+      button.value = option;
+      button.textContent = option === '__custom__' ? 'Khác' : option;
+      button.addEventListener('click', function() { chooseProfileOption(option); });
+      list.appendChild(button);
+    }
+    chooseProfileOption(initial);
+  } else if (!isMultiline) {
+    input.value = isDate ? homeroomDateInputValue(studentProfileTarget.value) : studentProfileTarget.value;
+    if (isDate && studentProfileTarget.value.trim() && !input.value) {
+      studentProfileTarget.unparsedDate = true;
+      hint.textContent = 'Ngày sinh hiện tại là “' + studentProfileTarget.value + '”. Vui lòng chọn lại trên lịch.';
+    }
   }
   overlay.classList.add('show');
   overlay.setAttribute('aria-hidden', 'false');
   document.body.classList.add('student-profile-open');
-  if (choices && input.hidden) select.focus();
-  else input.focus();
+  overlay.querySelector('.student-profile-editor-sheet').scrollTop = 0;
+  const control = isMultiline ? multiline : input.hidden ? list.querySelector('.current') : input;
+  control.focus({preventScroll:true});
+}
+
+function homeroomDateInputValue(value) {
+  const text = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const match = text.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+  if (!match) return '';
+  return match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0');
 }
 
 function closeStudentProfileEditor(force) {
   if (studentProfileBusy && force !== true) return;
+  const row = studentProfileTarget?.row;
   const overlay = document.getElementById('studentProfileEditorOverlay');
   if (overlay) {
     overlay.classList.remove('show');
@@ -1043,26 +1142,39 @@ function closeStudentProfileEditor(force) {
   document.body.classList.remove('student-profile-open');
   studentProfileTarget = null;
   setStudentProfileBusy(false);
+  if (row && row.isConnected) row.focus();
 }
 
 function setStudentProfileBusy(busy) {
   studentProfileBusy = Boolean(busy);
-  const button = document.getElementById('saveStudentProfileEdit');
-  const cancel = document.getElementById('cancelStudentProfileEdit');
-  if (button) button.disabled = studentProfileBusy;
-  if (cancel) cancel.disabled = studentProfileBusy;
-  document.getElementById('studentProfileEditorText').disabled = studentProfileBusy;
-  document.getElementById('studentProfileEditorSelect').disabled = studentProfileBusy;
+  document.querySelectorAll('#studentProfileEditorOverlay input, #studentProfileEditorOverlay textarea, #studentProfileEditorOverlay button').forEach(function(control) {
+    control.disabled = studentProfileBusy;
+  });
 }
 
 function saveStudentProfileEdit() {
   if (studentProfileBusy || !studentProfileTarget) return;
   const target = Object.assign({}, studentProfileTarget);
-  const select = document.getElementById('studentProfileEditorSelect');
-  const input = document.getElementById('studentProfileEditorText');
-  const customRole = isStudentRoleField(target.field) && select.value === '__custom__';
-  const value = select.hidden || customRole ? input.value.trim() : select.value;
+  const multiline = document.getElementById('studentProfileEditorMultiline');
+  const input = multiline.hidden ? document.getElementById('studentProfileEditorText') : multiline;
+  const customRole = target.choice === '__custom__';
+  let value = target.choice && !customRole ? target.choice : input.value.trim();
   const status = document.getElementById('studentProfileEditorStatus');
+  if (target.field === 'NgaySinh') {
+    if (!input.validity.valid || (target.unparsedDate && !value) || (value && !/^\d{4}-\d\d-\d\d$/.test(value))) {
+      status.textContent = 'Vui lòng chọn ngày sinh hợp lệ.';
+      status.classList.add('error');
+      input.focus();
+      return;
+    }
+    if (value) value = value.split('-').reverse().join('/');
+  }
+  if (HOMEROOM_PROFILE_NUMERIC_FIELDS.has(target.field) && value && !/^\d+$/.test(value)) {
+    status.textContent = 'Chỉ nhập chữ số.';
+    status.classList.add('error');
+    input.focus();
+    return;
+  }
   if (customRole && !value) {
     status.textContent = 'Vui lòng nhập chức vụ khác.';
     status.classList.add('error');
@@ -1075,6 +1187,25 @@ function saveStudentProfileEdit() {
   status.classList.remove('error');
   google.script.run
     .withSuccessHandler(function(result) {
+      if (target.roster) {
+        const savedValue = String(result && result.value != null ? result.value : value);
+        if (target.field === 'LopNghe') {
+          target.roster.students.forEach(function(item) { item.LopNghe = savedValue; });
+        } else target.student[target.field] = savedValue;
+        closeStudentProfileEditor(true);
+        if (homeroomView.classInfoData === target.roster) renderHomeroomStudent();
+        if (currentClassName === target.className) {
+          if (target.field === 'LopNghe') loadSelectedClass();
+          else {
+            const attendanceStudent = students.find(function(item) {
+              return String(item.STT || '').trim() === target.studentSTT &&
+                String(item.MSSV || '').trim() === target.studentId && String(item.HoVaTen || '').trim() === target.studentName;
+            });
+            if (attendanceStudent) attendanceStudent[target.field] = savedValue;
+          }
+        }
+        return;
+      }
       if (currentClassName !== target.className) {
         closeStudentProfileEditor(true);
         return;
@@ -1269,6 +1400,8 @@ function setupStudentSwipe() {
   });
   screen.addEventListener('pointercancel', function() { pointerTracking = false; });
   document.addEventListener('keydown', function(event) {
+    if (event.defaultPrevented || activeClassPickerSelect || studentProfileTarget ||
+        !document.getElementById('pageAttendance').classList.contains('active-page')) return;
     if (event.target && event.target.closest && event.target.closest('input, select, textarea')) return;
     if (event.key === 'ArrowRight') nextStudent();
     if (event.key === 'ArrowLeft') previousStudent();
@@ -1364,9 +1497,7 @@ function setupInterfaceActions() {
   });
   document.getElementById('saveStudentProfileEdit').addEventListener('click', saveStudentProfileEdit);
   document.getElementById('cancelStudentProfileEdit').addEventListener('click', closeStudentProfileEditor);
-  document.getElementById('studentProfileEditorSelect').addEventListener('change', function() {
-    if (studentProfileTarget && isStudentRoleField(studentProfileTarget.field)) updateStudentProfileCustomRole();
-  });
+  document.getElementById('closeStudentProfileEdit').addEventListener('click', closeStudentProfileEditor);
   document.getElementById('studentProfileEditorOverlay').addEventListener('click', function(event) {
     if (event.target === this) closeStudentProfileEditor();
   });
@@ -1415,6 +1546,8 @@ function setupInterfaceActions() {
     if (event.target === this || event.target.classList.contains('photo-viewer-dialog')) closeStudentPhotoViewer();
   });
   document.addEventListener('keydown', function(event) {
+    if (activeClassPickerSelect) return;
+    if (event.key === 'Escape' && studentProfileTarget) { closeStudentProfileEditor(); return; }
     if (event.key === 'Escape') closeStudentPhotoViewer();
     if (event.key === 'Escape') closeStudentJumpList();
     if (event.key === 'Escape') {
@@ -3359,6 +3492,7 @@ function loadStatisticsDashboard(classChanged) {
     subjectSelect.replaceChildren(new Option(className ? 'Đang tải môn học…' : 'Chọn lớp trước', ''));
     if (mode === 'class') document.getElementById('statsSearch').value = '';
     document.getElementById('statsRiskFilter').value = 'all';
+    syncClassPickerTrigger(document.getElementById('statsRiskFilter'));
   }
   subjectSelect.disabled = true;
   const status = document.getElementById('statsStatus');
@@ -3624,6 +3758,8 @@ function printStatisticsReport() {
     dialog.innerHTML = "<style>#statisticsPrintEditor{width:min(1080px,96vw);max-height:94dvh;box-sizing:border-box;border:1px solid #dce5ef;border-radius:24px;padding:0;color:#14283e;background:#f4f7fb;box-shadow:0 24px 80px #132b4b40;font-family:Be Vietnam Pro,Arial,sans-serif}#statisticsPrintEditor::backdrop{background:#10243b75;backdrop-filter:blur(4px)}#statisticsPrintEditor *{box-sizing:border-box}#statisticsPrintEditor [hidden]{display:none!important}.sp-head{display:flex;align-items:center;gap:14px;padding:22px 24px;background:white;border-bottom:1px solid #e3eaf2}.sp-emblem{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#e7f4f3;color:#087b80;flex-shrink:0}.sp-emblem svg{width:25px;height:25px}.sp-head h2{margin:0;font-size:20px;font-weight:800}.sp-head p{margin:5px 0 0;color:#738297;font-size:13px}#statisticsPrintForm{padding:20px 24px 0}.sp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.sp-label{display:block;font-size:12px;font-weight:700;color:#63758a;margin:0 0 8px 4px}.sp-control{position:relative;display:flex;align-items:center;background:#fff;border:1px solid #dce5ef;border-radius:16px;box-shadow:0 3px 10px #18395505;transition:border-color .15s,box-shadow .15s}.sp-control:focus-within{border-color:#708fae;box-shadow:0 0 0 4px #24496d14}.sp-control>svg{position:absolute;left:16px;width:21px;height:21px;pointer-events:none;color:#254a70}.sp-control:has(select)::after{content:'';position:absolute;right:18px;width:7px;height:7px;border-right:2px solid #254a70;border-bottom:2px solid #254a70;transform:rotate(45deg);pointer-events:none}#statisticsPrintEditor select,#statisticsPrintEditor input{width:100%;min-width:0;min-height:58px;border:0;border-radius:16px;background:transparent;font-weight:600;color:#192e47;padding:16px 40px 16px 48px;outline:none}#statisticsPrintEditor select{appearance:none;font-family:inherit;font-size:14px;font-weight:650}#statisticsPrintDepartment{text-transform:uppercase}#statisticsPrintEditor input{font-family:inherit;font-size:14px}#statisticsPrintEditor .sp-field>input{margin-top:8px;background:white;border:1px solid #dce5ef;padding:14px 16px}#statisticsPrintEditor input:focus-visible{outline:3px solid #167c8138}#statisticsPrintEditor :disabled{opacity:.5;cursor:not-allowed}.sp-date{margin-top:18px;padding:16px;background:#eaf0f6;border-radius:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}.sp-actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 18px}#statisticsPrintEditor button{border:1px solid #d6e1ed;border-radius:12px;padding:11px 18px;background:white;color:#254a70;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;min-height:44px;transition:background .15s,transform .15s}#statisticsPrintEditor button:hover{background:#e8f0f7;transform:translateY(-1px)}#statisticsPrintEditor button:focus-visible{outline:3px solid #167c8155;outline-offset:2px}#statisticsPrintBrowser{background:#087d82!important;border-color:#087d82!important;color:white!important;margin-left:auto}#statisticsPrintClose{margin-left:auto;background:#f1f5f9!important}#statisticsPrintMessage{font-size:13px;line-height:1.6;color:#426078;background:#e9f2f8;padding:12px;border-radius:12px}.sp-preview{padding:0 24px 24px}.sp-preview-label{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#718297;margin:0 0 10px}#statisticsPrintPreview{display:block;width:100%;height:52vh;border:1px solid #dbe4ee;border-radius:14px;background:white}@media(max-width:640px){#statisticsPrintEditor{width:96vw;border-radius:20px}.sp-head{padding:18px 16px;gap:10px}.sp-head h2{font-size:17px}.sp-head p{font-size:12px}#statisticsPrintForm{padding:16px 16px 0}.sp-grid{grid-template-columns:1fr;gap:12px}.sp-date{grid-template-columns:1fr;padding:12px;gap:12px}.sp-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}#statisticsPrintBrowser{margin:0}#statisticsPrintClose{margin-left:auto}.sp-preview{padding:0 16px 16px}#statisticsPrintPreview{height:46vh}}</style><header class=\"sp-head\"><span class=\"sp-emblem\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z\"/></svg></span><div><h2 id=\"statisticsPrintEditorTitle\">Xem trước & in thống kê</h2><p>Tùy chỉnh thông tin ký tên và xuất báo cáo</p></div><button type=\"button\" id=\"statisticsPrintClose\" aria-label=\"Đóng cửa sổ in\">Đóng</button></header><form id=\"statisticsPrintForm\"><div class=\"sp-grid\"><label class=\"sp-field\"><span class=\"sp-label\">Khoa</span><span class=\"sp-control\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 9h.01M15 9h.01M9 12h.01M15 12h.01\"/></svg><select id=\"statisticsPrintDepartment\" required><option value=\"\">Đang tải khoa…</option></select></span></label><label class=\"sp-field\"><span class=\"sp-label\">Người ký khoa</span><span class=\"sp-control\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"7\" r=\"4\"/><path d=\"M4 21v-3a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v3\"/></svg><select id=\"statisticsPrintDepartmentSignerChoice\" required><option value=\"\">Chọn giáo viên</option><option value=\"__other__\">Khác</option></select></span><input id=\"statisticsPrintDepartmentSigner\" maxlength=\"150\" placeholder=\"Nhập họ và tên\" aria-label=\"Người ký khoa khác\" hidden disabled></label><label class=\"sp-field\"><span class=\"sp-label\">Giáo viên ký tên</span><span class=\"sp-control\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"7\" r=\"4\"/><path d=\"M4 21v-3a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v3\"/></svg><select id=\"statisticsPrintTeacherChoice\" required><option value=\"\">Chọn giáo viên</option><option value=\"__other__\">Khác</option></select></span><input id=\"statisticsPrintTeacher\" maxlength=\"150\" placeholder=\"Nhập họ và tên\" aria-label=\"Giáo viên ký tên khác\" hidden disabled></label></div><div class=\"sp-date\"><label class=\"sp-field\"><span class=\"sp-label\">Ngày ký báo cáo</span><span class=\"sp-control\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M7 3v4M17 3v4M3 11h18\"/></svg><select id=\"statisticsPrintDateMode\"><option value=\"none\">Không chọn ngày</option><option value=\"date\">Chọn ngày ký</option></select></span></label><label class=\"sp-field\" id=\"statisticsPrintDateField\" hidden><span class=\"sp-label\">Chọn ngày</span><span class=\"sp-control\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M7 3v4M17 3v4M3 11h18\"/></svg><input type=\"date\" id=\"statisticsPrintDate\" disabled></span></label></div><p id=\"statisticsPrintMessage\" role=\"status\" hidden></p><div class=\"sp-actions\"><button type=\"submit\" id=\"statisticsPrintSave\">Lưu chữ ký</button><button type=\"button\" id=\"statisticsPrintExcel\">Xuất Excel</button><button type=\"button\" id=\"statisticsPrintPdf\">Xuất PDF</button><button type=\"button\" id=\"statisticsPrintBrowser\">In báo cáo</button></div></form><section class=\"sp-preview\"><p class=\"sp-preview-label\">XEM TRƯỚC BẢN IN</p><iframe id=\"statisticsPrintPreview\" title=\"Xem trước nội dung in\" sandbox=\"allow-same-origin\"></iframe></section>";
     dialog.addEventListener('cancel',function(event) { if(dialog.dataset.saving==='1')event.preventDefault(); });
     document.body.appendChild(dialog);
+    ['statisticsPrintDepartment', 'statisticsPrintDepartmentSignerChoice', 'statisticsPrintTeacherChoice',
+      'statisticsPrintDateMode'].forEach(bindClassPicker);
     document.getElementById('statisticsPrintDateMode').addEventListener('change',function() { updateStatisticsPrintDate(); renderStatisticsPrintPreview(); });
     document.getElementById('statisticsPrintDate').addEventListener('input',renderStatisticsPrintPreview);
     dialog.querySelector('#statisticsPrintClose').addEventListener('click',function() { dialog.close(); });
@@ -3638,6 +3774,7 @@ function printStatisticsReport() {
   document.getElementById('statisticsPrintSave').hidden = data.periodType === 'month';
   const settings = data.printSettings || {};
   document.getElementById('statisticsPrintDateMode').value = settings.signingDate ? 'date' : 'none';
+  syncClassPickerTrigger(document.getElementById('statisticsPrintDateMode'));
   document.getElementById('statisticsPrintDate').value = settings.signingDate || '';
   updateStatisticsPrintDate();
   loadStatisticsPrintDepartments(dialog, settings.department || data.department || '');
@@ -3768,6 +3905,439 @@ function saveStatisticsPrintEditor(action) {
 }
 
 
+/* SECTION: CHỦ NHIỆM | Chọn nội dung, giáo viên và hồ sơ lớp. */
+const HOMEROOM_CONTENTS = [
+  {id:'class-info',title:'Thông tin lớp học',description:'Thông tin chung của lớp và giáo viên chủ nhiệm.'},
+  {id:'class-groups',title:'Danh sách nhóm',description:'Danh sách các nhóm và học sinh trong từng nhóm.'},
+  {id:'class-subjects',title:'Danh sách môn học',description:'Danh sách môn học của lớp và giáo viên bộ môn.'},
+  {id:'monthly-plan',title:'Kế hoạch tháng',description:'Kế hoạch và các hoạt động của lớp theo từng tháng.'},
+  {id:'class-meeting',title:'Biên bản sinh hoạt lớp',description:'Nội dung sinh hoạt, nhận xét và kế hoạch của lớp.'},
+  {id:'student-followup',title:'Theo dõi học sinh cá biệt',description:'Theo dõi, hỗ trợ và ghi nhận sự tiến bộ của học sinh.'},
+  {id:'family-coordination',title:'Phối hợp phụ huynh - giáo viên bộ môn',description:'Nội dung trao đổi, phối hợp với phụ huynh và giáo viên bộ môn.'},
+  {id:'book-review',title:'Nội dung kiểm tra',description:'Các nội dung kiểm tra và nhận xét công tác chủ nhiệm.'}
+];
+const HOMEROOM_OTHER_TEACHER = '__other_homeroom_teacher__';
+const homeroomView = {
+  teachersLoaded:false, teachersLoading:false, reading:new Map(), saving:false, saveState:'',
+  className:'', classInfoRequest:0, classInfoLoading:false, classInfoData:null, originalTeacher:'', studentIndex:0
+};
+
+function homeroomContent() {
+  const select = document.getElementById('homeroomContentSelect');
+  return HOMEROOM_CONTENTS.find(function(item) { return item.id === (select && select.value); });
+}
+function homeroomTeacherValue() {
+  const select = document.getElementById('homeroomTeacherSelect');
+  if (!select) return '';
+  if (select.value === HOMEROOM_OTHER_TEACHER) return document.getElementById('homeroomTeacherOther').value.trim();
+  return String(select.value || '').trim();
+}
+function setHomeroomStatus(message, error, info) {
+  const status = document.getElementById(info ? 'homeroomClassInfoStatus' : 'homeroomLoadStatus');
+  if (!status) return;
+  status.textContent = message || '';
+  status.dataset.error = error ? 'true' : 'false';
+  status.hidden = !message;
+}
+function syncHomeroomTeacherOther() {
+  const select = document.getElementById('homeroomTeacherSelect');
+  const field = document.getElementById('homeroomTeacherOtherField');
+  const input = document.getElementById('homeroomTeacherOther');
+  const other = Boolean(select && select.value === HOMEROOM_OTHER_TEACHER);
+  if (field) field.hidden = !other;
+  if (input) input.disabled = !other || select.disabled;
+}
+function selectHomeroomTeacher(name) {
+  const select = document.getElementById('homeroomTeacherSelect');
+  if (name && !Array.from(select.options).some(function(option) { return option.value === name; })) {
+    const other = Array.from(select.options).find(function(option) { return option.value === HOMEROOM_OTHER_TEACHER; });
+    select.add(new Option(name, name), other || null);
+  }
+  select.value = name;
+  document.getElementById('homeroomTeacherOther').value = '';
+  syncClassPickerTrigger(select);
+  syncHomeroomTeacherOther();
+}
+function syncHomeroomSaveButton() {
+  const button = document.getElementById('homeroomSave');
+  if (!button) return;
+  const content = homeroomContent();
+  const reading = homeroomView.reading.size > 0 || homeroomView.classInfoLoading;
+  const busy = reading || homeroomView.saving;
+  const state = homeroomView.saving ? 'saving' : reading ? 'reading' : homeroomView.saveState || 'idle';
+  const labels = {reading:'Đang đọc…',saving:'Đang lưu…',saved:'Đã lưu',error:'Thử lưu lại',idle:'Lưu thông tin'};
+  button.dataset.state = state;
+  button.setAttribute('aria-busy', String(busy));
+  const className = document.getElementById('homeroomClassSelect').value;
+  const requiresTeacher = content && content.id === 'class-info';
+  button.disabled = busy || !homeroomView.teachersLoaded || !className || !content ||
+    (requiresTeacher && (!homeroomView.classInfoData || !homeroomTeacherValue()));
+  const teacher = document.getElementById('homeroomTeacherSelect');
+  teacher.disabled = !homeroomView.teachersLoaded || homeroomView.saving ||
+    Boolean(requiresTeacher && !homeroomView.classInfoData);
+  syncClassPickerTrigger(teacher);
+  syncHomeroomTeacherOther();
+  button.title = busy ? (reading ? 'Đang đọc dữ liệu' : 'Đang lưu thông tin') :
+    content ? 'Lưu thông tin: ' + content.title : 'Chọn lớp và nội dung cần lưu';
+  document.getElementById('homeroomSaveLabel').textContent = labels[state];
+}
+function setHomeroomReading(key, reading) {
+  const pending = (homeroomView.reading.get(key) || 0) + (reading ? 1 : -1);
+  if (pending > 0) homeroomView.reading.set(key, pending);
+  else homeroomView.reading.delete(key);
+  syncHomeroomSaveButton();
+}
+function homeroomProfileValue(value, field) {
+  const raw = String(value == null ? '' : value).trim();
+  if (raw) return raw;
+  if (field === 'TrangThaiNghe' || field === 'TrangThaiVanHoa') return 'Còn học';
+  if (field === 'PhanNhomNghe') return '-';
+  return '—';
+}
+function showHomeroomStudent(index, direction) {
+  const data = homeroomView.classInfoData;
+  if (!data || !Array.isArray(data.students) || !data.students.length) return;
+  const next = Math.max(0, Math.min(index, data.students.length - 1));
+  if (next === homeroomView.studentIndex) return;
+  const card = document.getElementById('homeroomStudentCard');
+  homeroomView.studentIndex = next;
+  renderHomeroomStudent();
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const offset = direction === 'left' ? 14 : -14;
+    card.animate([{opacity:0.4, transform:'translateX(' + offset + 'px)'}, {opacity:1, transform:'none'}],
+      {duration:180, easing:'ease-out'});
+  }
+}
+function setupHomeroomStudentSwipe() {
+  const card = document.getElementById('homeroomStudentCard');
+  if (!card || card.dataset.swipeReady) return;
+  card.dataset.swipeReady = '1';
+  card.addEventListener('pointerdown', function(event) {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button, input, select, a')) {
+      homeroomSwipePointer = null;
+      return;
+    }
+    homeroomSwipePointer = {id:event.pointerId, x:event.clientX, y:event.clientY};
+    try { card.setPointerCapture(event.pointerId); } catch (error) { homeroomSwipePointer = null; }
+  });
+  card.addEventListener('pointerup', function(event) {
+    const start = homeroomSwipePointer;
+    homeroomSwipePointer = null;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 54 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    showHomeroomStudent(homeroomView.studentIndex + (dx < 0 ? 1 : -1), dx < 0 ? 'left' : 'right');
+  });
+  card.addEventListener('pointercancel', function() { homeroomSwipePointer = null; });
+  card.addEventListener('keydown', function(event) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    showHomeroomStudent(homeroomView.studentIndex + direction, direction > 0 ? 'left' : 'right');
+  });
+}
+function renderHomeroomStudent() {
+  const data = homeroomView.classInfoData;
+  const profile = document.getElementById('homeroomProfile');
+  const select = document.getElementById('homeroomStudentSelect');
+  if (!data || !Array.isArray(data.students) || !data.students.length) {
+    if (profile) profile.hidden = true;
+    return;
+  }
+  homeroomView.studentIndex = Math.max(0, Math.min(Number(homeroomView.studentIndex) || 0, data.students.length - 1));
+  const student = data.students[homeroomView.studentIndex];
+  if (!student) return;
+  if (select) {
+    select.value = String(homeroomView.studentIndex);
+    syncClassPickerTrigger(select);
+  }
+  setText('homeroomStudentInitials', makeInitials(student.HoVaTen || '—'));
+  setText('homeroomStudentName', student.HoVaTen || 'Chưa có tên');
+  setText('homeroomStudentMeta', 'Lớp ' + (data.className || homeroomView.className || '—') +
+    ' · Số thứ tự ' + (student.STT || (homeroomView.studentIndex + 1)) +
+    ' · ' + (homeroomView.studentIndex + 1) + '/' + data.students.length);
+  setText('homeroomStudentId', student.MSSV || '—');
+  const fields = ['LopNghe','TrangThaiNghe','PhanNhomNghe','ChucVuNghe','LopVanHoa','TrangThaiVanHoa',
+    'PhanNhomVanHoa','ChucVuVanHoa','NgaySinh','CCCD','BHYT','TenCha','SDT_Cha','TenMe','SDT_Me','DiaChi','GhiChu'];
+  fields.forEach(function(field) {
+    setText('homeroomProfile' + field, homeroomProfileValue(student[field], field));
+  });
+  if (profile) profile.hidden = false;
+}
+function fillHomeroomStudents(students) {
+  const select = document.getElementById('homeroomStudentSelect');
+  if (!select) return;
+  select.innerHTML = '';
+  (students || []).forEach(function(student, index) {
+    select.add(new Option(student.HoVaTen || ('Học sinh ' + (index + 1)), String(index)));
+  });
+  select.disabled = !(students && students.length);
+  homeroomView.studentIndex = 0;
+  renderHomeroomStudent();
+}
+function showHomeroomClassInfoError(error) {
+  const retry = document.getElementById('homeroomClassInfoRetry');
+  setHomeroomStatus('Không tải được hồ sơ lớp: ' + getErrorMessage(error), true, true);
+  if (retry) retry.hidden = false;
+  const profile = document.getElementById('homeroomProfile');
+  if (profile) profile.hidden = true;
+}
+function loadHomeroomClassInfo(className, force) {
+  const clean = String(className || '').trim();
+  const active = homeroomContent()?.id === 'class-info';
+  if (!force && active && clean === homeroomView.className &&
+      (homeroomView.classInfoLoading || homeroomView.classInfoData)) return;
+  const request = ++homeroomView.classInfoRequest;
+  homeroomView.className = active ? clean : '';
+  homeroomView.classInfoLoading = Boolean(active && clean);
+  homeroomView.classInfoData = null;
+  homeroomView.originalTeacher = '';
+  selectHomeroomTeacher('');
+  const retry = document.getElementById('homeroomClassInfoRetry');
+  retry.hidden = true;
+  document.getElementById('homeroomProfile').hidden = true;
+  setHomeroomStatus(active ? (clean ? 'Đang tải hồ sơ lớp…' : 'Chọn lớp để xem hồ sơ học sinh.') : '', false, true);
+  syncHomeroomSaveButton();
+  if (!homeroomView.classInfoLoading) return;
+  runAppReadWithTimeout(function(success, failure) {
+    google.script.run.withSuccessHandler(success).withFailureHandler(failure).getHomeroomClassInfo(clean);
+  }, function(result) {
+    if (request !== homeroomView.classInfoRequest) return;
+    homeroomView.classInfoLoading = false;
+    if (!result || result.className !== clean || !Array.isArray(result.students)) {
+      showHomeroomClassInfoError(new Error('Dữ liệu trả về không khớp lớp đã chọn.'));
+      syncHomeroomSaveButton();
+      return;
+    }
+    homeroomView.classInfoData = result;
+    homeroomView.originalTeacher = String(result.teacher || '').trim();
+    selectHomeroomTeacher(homeroomView.originalTeacher);
+    fillHomeroomStudents(result.students);
+    setHomeroomStatus(result.students.length ? '' : 'Lớp chưa có học sinh.', false, true);
+    syncHomeroomSaveButton();
+  }, function(error) {
+    if (request !== homeroomView.classInfoRequest) return;
+    homeroomView.classInfoLoading = false;
+    showHomeroomClassInfoError(error);
+    syncHomeroomSaveButton();
+  }, CLASS_DATA_TIMEOUT_MS);
+}
+function saveHomeroomInformation() {
+  const button = document.getElementById('homeroomSave');
+  if (!button || button.disabled) return;
+  const content = homeroomContent();
+  if (!content) return;
+  if (content.id !== 'class-info') {
+    const status = document.getElementById('homeroomLoadStatus');
+    status.textContent = 'Mục “' + content.title + '” đang ở bước xem trước giao diện. Chức năng lưu sẽ được thiết lập khi hoàn thiện nội dung.';
+    status.dataset.error = 'false'; status.dataset.kind = 'preview'; status.hidden = false;
+    return;
+  }
+  const className = document.getElementById('homeroomClassSelect').value;
+  const teacherName = homeroomTeacherValue();
+  const other = document.getElementById('homeroomTeacherSelect').value === HOMEROOM_OTHER_TEACHER;
+  if (!teacherName) {
+    setHomeroomStatus('Vui lòng chọn hoặc nhập giáo viên chủ nhiệm.', true, false);
+    return;
+  }
+  homeroomView.saving = true;
+  homeroomView.saveState = '';
+  const roster = homeroomView.classInfoData;
+  syncHomeroomSaveButton();
+  setHomeroomStatus('Đang lưu giáo viên chủ nhiệm…', false, false);
+  google.script.run.withSuccessHandler(function(result) {
+    homeroomView.saving = false;
+    const teacher = String(result && result.teacher || teacherName).trim();
+    const select = document.getElementById('homeroomTeacherSelect');
+    if (!Array.from(select.options).some(function(option) { return option.value === teacher; })) {
+      select.add(new Option(teacher, teacher), select.options.length - 1);
+    }
+    if (currentClassName === className) {
+      students.forEach(function(student) { student.GVCNNghe = teacher; });
+      setText('profileGVCNNghe', teacher);
+    }
+    if (homeroomView.classInfoData === roster) {
+      homeroomView.saveState = 'saved';
+      selectHomeroomTeacher(teacher);
+      homeroomView.originalTeacher = teacher;
+      roster.teacher = teacher;
+      setHomeroomStatus('Đã lưu giáo viên chủ nhiệm.', false, false);
+    } else if (homeroomView.className === className) {
+      loadHomeroomClassInfo(className, true);
+    }
+    syncHomeroomSaveButton();
+  }).withFailureHandler(function(error) {
+    homeroomView.saving = false;
+    if (homeroomView.classInfoData === roster) {
+      homeroomView.saveState = 'error';
+      setHomeroomStatus('Không lưu được giáo viên chủ nhiệm: ' + getErrorMessage(error), true, false);
+    }
+    syncHomeroomSaveButton();
+  }).saveHomeroomClassTeacher({
+    className: className, teacherName: teacherName, addTeacher: other,
+    originalTeacher: homeroomView.originalTeacher
+  });
+}
+function onHomeroomSelectionChange(event) {
+  homeroomView.saveState = '';
+  if (homeroomView.teachersLoaded) setHomeroomStatus('', false, false);
+  if (event && event.target && event.target.id === 'homeroomTeacherSelect') {
+    syncHomeroomTeacherOther();
+    if (event.target.value === HOMEROOM_OTHER_TEACHER) document.getElementById('homeroomTeacherOther').focus();
+    renderHomeroomPreview();
+    return;
+  }
+  renderHomeroomPreview();
+  loadHomeroomClassInfo(document.getElementById('homeroomClassSelect').value, Boolean(event && event.target && event.target.id === 'homeroomClassSelect'));
+}
+function syncHomeroomClasses() {
+  const source = document.getElementById('classSelect');
+  const select = document.getElementById('homeroomClassSelect');
+  if (!source || !select) return;
+  const previous = select.value;
+  const options = Array.from(source.options).filter(function(option) { return Boolean(option.value); });
+  select.replaceChildren(new Option('Chọn lớp', ''));
+  options.forEach(function(option) { select.add(new Option(option.textContent, option.value)); });
+  if (options.some(function(option) { return option.value === previous; })) select.value = previous;
+  select.disabled = !options.length;
+  syncClassPickerTrigger(select);
+  if (homeroomContent()?.id === 'class-info') loadHomeroomClassInfo(select.value, false);
+  renderHomeroomPreview();
+}
+function renderHomeroomPreview() {
+  const className = document.getElementById('homeroomClassSelect').value;
+  const teacher = document.getElementById('homeroomTeacherSelect').value;
+  const content = homeroomContent();
+  const classInfo = content && content.id === 'class-info';
+  document.getElementById('homeroomContext').hidden = classInfo || (!className && !teacher);
+  document.getElementById('homeroomPreview').hidden = classInfo;
+  document.getElementById('homeroomClassInfo').hidden = !classInfo;
+  document.getElementById('homeroomClassContext').textContent = 'Lớp: ' + (className || 'Chưa chọn');
+  document.getElementById('homeroomTeacherContext').textContent = 'GVCN: ' + (homeroomTeacherValue() || 'Chưa chọn');
+  document.getElementById('homeroomPreviewTitle').textContent = content ? content.title : 'Chọn nội dung để xem';
+  document.getElementById('homeroomPreviewDescription').textContent = content ? content.description : 'Các nội dung công tác chủ nhiệm sẽ hiển thị tại đây.';
+  syncHomeroomSaveButton();
+}
+function loadHomeroomTeachers() {
+  if (homeroomView.teachersLoaded || homeroomView.teachersLoading) return;
+  homeroomView.teachersLoading = true;
+  setHomeroomReading('teachers', true);
+  const select = document.getElementById('homeroomTeacherSelect');
+  const retry = document.getElementById('homeroomRetry');
+  setHomeroomStatus('', false, false);
+  if (retry) retry.hidden = true;
+  select.disabled = true;
+  select.setAttribute('aria-busy', 'true');
+  syncClassPickerTrigger(select);
+  runAppReadWithTimeout(function(success, failure) {
+    google.script.run.withSuccessHandler(success).withFailureHandler(failure).getStatisticsPrintTeachers();
+  }, function(teachers) {
+    homeroomView.teachersLoading = false;
+    homeroomView.teachersLoaded = true;
+    setHomeroomReading('teachers', false);
+    const teacher = homeroomView.classInfoData ? homeroomView.originalTeacher : select.value;
+    fillSelect('homeroomTeacherSelect', (teachers || []).filter(function(name) { return name !== HOMEROOM_OTHER_TEACHER; }), 'Chọn giáo viên chủ nhiệm');
+    select.add(new Option('Khác', HOMEROOM_OTHER_TEACHER));
+    select.removeAttribute('aria-busy');
+    selectHomeroomTeacher(teacher);
+    renderHomeroomPreview();
+  }, function(error) {
+    homeroomView.teachersLoading = false;
+    select.disabled = true;
+    select.removeAttribute('aria-busy');
+    syncClassPickerTrigger(select);
+    setHomeroomReading('teachers', false);
+    setHomeroomStatus('Không tải được danh sách giáo viên: ' + getErrorMessage(error), true, false);
+    if (retry) retry.hidden = false;
+    syncHomeroomSaveButton();
+  });
+}
+function setupHomeroomPage() {
+  const page = document.getElementById('pageTraining');
+  if (!page || page.dataset.bound) return;
+  page.dataset.bound = '1';
+  const content = document.getElementById('homeroomContentSelect');
+  HOMEROOM_CONTENTS.forEach(function(item) { content.add(new Option(item.title, item.id)); });
+  syncClassPickerTrigger(content);
+  ['homeroomClassSelect','homeroomTeacherSelect','homeroomContentSelect'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', onHomeroomSelectionChange);
+  });
+  document.getElementById('homeroomSave').addEventListener('click', saveHomeroomInformation);
+  document.getElementById('homeroomRetry').addEventListener('click', loadHomeroomTeachers);
+  document.getElementById('homeroomClassInfoRetry').addEventListener('click', function() {
+    loadHomeroomClassInfo(document.getElementById('homeroomClassSelect').value, true);
+  });
+  document.getElementById('homeroomStudentListButton').addEventListener('click', function() {
+    if (homeroomView.classInfoData && homeroomView.classInfoData.students.length) openClassPicker('homeroomStudentSelect');
+  });
+  document.getElementById('homeroomStudentSelect').addEventListener('change', function() {
+    homeroomView.studentIndex = Number(this.value) || 0;
+    renderHomeroomStudent();
+  });
+  document.getElementById('homeroomTeacherOther').addEventListener('input', function() {
+    homeroomView.saveState = '';
+    syncHomeroomSaveButton();
+  });
+  document.getElementById('homeroomImportButton').addEventListener('click', function() {
+    document.querySelector('#bottomNav [data-page="pageSettings"]').click();
+    showSettingsPanel('settingsImportPanel');
+    prepareImportLinksPanel();
+  });
+  document.getElementById('homeroomPrintButton').addEventListener('click', printHomeroomClass);
+  setupHomeroomStudentSwipe();
+  document.querySelectorAll('[data-homeroom-profile-field]').forEach(function(row) {
+    row.addEventListener('click', function() { openStudentProfileEditor(row, true); });
+  });
+  new MutationObserver(syncHomeroomClasses).observe(document.getElementById('classSelect'), {childList:true});
+  syncHomeroomClasses();
+}
+
+function printHomeroomClass() {
+  const data = homeroomView.classInfoData;
+  if (!data || !data.students.length) {
+    setHomeroomStatus('Chọn lớp và mở “Thông tin lớp học” trước khi in.', true, false);
+    return;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    setHomeroomStatus('Trình duyệt đang chặn cửa sổ in.', true, true);
+    return;
+  }
+  const columns = [
+    ['STT', 'STT'], ['Mã học sinh', 'MSSV'], ['Họ và tên', 'HoVaTen'], ['Nghề', 'LopNghe'],
+    ['Nhóm nghề', 'PhanNhomNghe'], ['Chức vụ nghề', 'ChucVuNghe'], ['Trạng thái nghề', 'TrangThaiNghe'],
+    ['Lớp văn hóa', 'LopVanHoa'], ['Trạng thái văn hóa', 'TrangThaiVanHoa']
+  ];
+  const tableHead = columns.map(function([label]) { return '<th>' + escapeHtml(label) + '</th>'; }).join('');
+  const tableRows = data.students.map(function(student, index) {
+    return '<tr>' + columns.map(function([, field]) {
+      const value = field === 'STT' ? student.STT || index + 1 : homeroomProfileValue(student[field], field);
+      return '<td>' + escapeHtml(value) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  try {
+    printWindow.document.open();
+    printWindow.document.write('<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Hồ sơ lớp ' +
+      escapeHtml(data.className) + '</title><style>@page{size:A4 landscape;margin:12mm}' +
+      'body{font:12px Arial,sans-serif;color:#17283b}h1{font-size:20px;margin:0 0 6px}p{margin:0 0 14px;color:#53657a}' +
+      'table{width:100%;border-collapse:collapse}th,td{border:1px solid #bac5d0;padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
+      'th{background:#e8eef4}tr{break-inside:avoid}tr:nth-child(even){background:#f6f8fa}thead{display:table-header-group}' +
+      '</style></head><body><h1>Danh sách học sinh lớp ' + escapeHtml(data.className) + '</h1><p>Giáo viên chủ nhiệm: ' +
+      escapeHtml(data.teacher || '—') + '</p><table><thead><tr>' + tableHead +
+      '</tr></thead><tbody>' + tableRows + '</tbody></table></body></html>');
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(function() {
+      try { if (!printWindow.closed) printWindow.print(); }
+      catch (error) { setHomeroomStatus('Không mở được hộp thoại in. ' + getErrorMessage(error), true, true); }
+    }, 250);
+  } catch (error) {
+    printWindow.close();
+    setHomeroomStatus('Không mở được bản in. ' + getErrorMessage(error), true, true);
+  }
+}
+
 /** Chuyển trang bằng thanh điều hướng cố định phía dưới. */
 /* SECTION: 20 | THANH ĐIỀU HƯỚNG VÀ KHỞI ĐỘNG */
 function setupBottomNavigation() {
@@ -3798,6 +4368,7 @@ function setupBottomNavigation() {
     // Mỗi lần bấm Cài đặt đều mở từ danh sách chức năng chính.
     if (pageId === 'pageSettings') showSettingsPanel('settingsMenuPanel');
     if (pageId === 'pageStats') openStatisticsDashboard();
+    if (pageId === 'pageTraining') { syncHomeroomClasses(); loadHomeroomTeachers(); }
 
     // Luôn đưa trang mới về đầu khi đổi mục.
     window.scrollTo(0, 0);
@@ -3822,6 +4393,7 @@ function startAppInterface() {
   appInterfaceStarted = true;
   setupBottomNavigation();
   setupClassPickers();
+  setupHomeroomPage();
   setupInterfaceActions();
   setupStatisticsDashboard();
   const retry = document.getElementById('retryAppLoad');
